@@ -1,0 +1,10 @@
+pnpm-lock.yaml
+dist
+.next
+coverage
+docs/api/openapi.json
+packages/database/migrations
+
+# Imported verbatim from Google Drive; formatting would alter reviewed source content.
+docs/PRD.md
+docs/*.brief.md

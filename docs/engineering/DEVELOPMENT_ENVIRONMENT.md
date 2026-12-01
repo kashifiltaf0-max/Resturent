@@ -1,0 +1,141 @@
+# Development environment
+
+## Prerequisites
+
+| Tool    | Version                      | Notes                                                                 |
+| ------- | ---------------------------- | --------------------------------------------------------------------- |
+| Node.js | 22 LTS (`.nvmrc` pins major) | `nvm use` or any 22.x                                                 |
+| pnpm    | 9 (via `corepack enable`)    | `packageManager` in `package.json` pins the exact version             |
+| Docker  | optional                     | Only to run PostgreSQL/Redis locally instead of the embedded database |
+| Git     | any recent                   |                                                                       |
+
+No PostgreSQL, Redis or Docker installation is required to run, test or build the project.
+
+## First run
+
+```bash
+pnpm install          # installs every workspace
+pnpm setup            # copies .env.example → .env for each app (never overwrites)
+pnpm db:migrate       # creates the embedded database and applies migrations
+pnpm dev              # API :4000 · guest app :3000 · management app :3001
+```
+
+Useful URLs once running:
+
+| URL                                | What                               |
+| ---------------------------------- | ---------------------------------- |
+| http://localhost:3000              | Guest app (foundation status page) |
+| http://localhost:3000/design       | Design-system gallery              |
+| http://localhost:3001              | Management app                     |
+| http://localhost:4000/health       | API liveness                       |
+| http://localhost:4000/health/ready | API readiness (checks PostgreSQL)  |
+| http://localhost:4000/docs         | Swagger UI                         |
+| http://localhost:4000/docs/json    | OpenAPI document                   |
+
+## Environment variables
+
+Configuration is validated at process start. A missing or malformed value stops the process with a
+message naming the variable — never a silent `undefined` at request time.
+
+### API (`apps/api/.env`)
+
+| Variable            | Default                       | Purpose                                                           |
+| ------------------- | ----------------------------- | ----------------------------------------------------------------- |
+| `NODE_ENV`          | `development`                 | `development` \| `test` \| `production`                           |
+| `SERVICE_NAME`      | `serve-mind-api`              | Reported by `/health` and every log line                          |
+| `SERVICE_VERSION`   | `0.1.0`                       | Reported by `/health`; set from the build in CI                   |
+| `HOST`              | `0.0.0.0`                     | Bind address (must stay `0.0.0.0` in containers)                  |
+| `PORT`              | `4000`                        | Bind port                                                         |
+| `LOG_LEVEL`         | `info`                        | `fatal`…`trace`, `silent` in tests                                |
+| `LOG_PRETTY`        | `false` (true in development) | Human-readable logs; always JSON in production                    |
+| `DOCS_ENABLED`      | `true`                        | Swagger UI and `/docs/json`                                       |
+| `CORS_ORIGINS`      | _(empty)_                     | Comma-separated allowlist. Empty in production = same-origin only |
+| `DATABASE_DRIVER`   | auto                          | `postgres` or `pglite`. Inferred from `DATABASE_URL` when unset   |
+| `DATABASE_URL`      | _(unset)_                     | PostgreSQL connection string. **Required in production**          |
+| `PGLITE_DATA_DIR`   | `<repo>/.data/pglite`         | Embedded database location; `:memory:` in tests                   |
+| `DATABASE_POOL_MAX` | `10`                          | Connection pool ceiling                                           |
+| `DATABASE_SSL`      | `false`                       | Force TLS to PostgreSQL                                           |
+
+### Web apps (`apps/*-web/.env`)
+
+| Variable                   | Default                 | Purpose                                                                    |
+| -------------------------- | ----------------------- | -------------------------------------------------------------------------- |
+| `API_INTERNAL_URL`         | `http://127.0.0.1:4000` | Server-side proxy target for `/api`, `/health`, `/docs`                    |
+| `NEXT_PUBLIC_API_BASE_URL` | _(empty)_               | Only if the browser must call the API on another origin. Empty is the norm |
+
+Rules:
+
+1. **Never commit `.env`.** Only `.env.example` is tracked; `.gitignore` blocks the rest.
+2. **Never read `process.env` outside the config module.** The API reads it once in
+   `loadConfig()`; the web apps read `NEXT_PUBLIC_*` only in `lib/config.ts`.
+3. **Anything prefixed `NEXT_PUBLIC_` is public.** Never put a secret there.
+4. Production values are injected by the platform, not baked into images.
+
+## Database workflows
+
+### Embedded (default)
+
+`DATABASE_DRIVER=pglite` stores a real PostgreSQL data directory in `<repo>/.data/pglite`
+(git-ignored). It survives restarts, supports the same migrations, constraints and SQL.
+
+```bash
+pnpm db:migrate                     # apply pending migrations
+pnpm --filter @restaurant-os/database status   # which schemas exist
+pnpm db:seed                        # runs seeds/*.sql in filename order
+pnpm db:reset                       # drop and rebuild (refused when NODE_ENV=production)
+```
+
+### Real PostgreSQL
+
+```bash
+docker compose -f infrastructure/docker/docker-compose.yml up -d
+export DATABASE_URL=postgres://restaurant:restaurant@127.0.0.1:5432/restaurant
+pnpm db:migrate
+pnpm dev:api
+```
+
+The driver is chosen by `DATABASE_URL`; no code changes. Production **requires** this path — the
+process refuses to start with the embedded driver when `NODE_ENV=production`.
+
+### Writing a migration
+
+```bash
+# 1. Change the Drizzle schema in packages/database/src/schema/
+pnpm db:generate --name=add_organizations     # generates SQL from the schema diff
+# or, for SQL the diff cannot express (triggers, RLS, extensions):
+pnpm db:generate --custom --name=enable_rls
+
+# 2. Review the generated SQL in packages/database/migrations/
+# 3. Apply it
+pnpm db:migrate
+
+# 4. Replay from scratch to prove it is deterministic
+pnpm db:reset
+```
+
+Migration rules: append-only, never edit an applied file, always replayable from empty, and
+backwards-compatible when the change ships alongside running instances (add column → backfill →
+switch reads → drop old column in a later release).
+
+## Quality gates
+
+```bash
+pnpm format:check   # Prettier
+pnpm lint           # ESLint (all workspaces)
+pnpm typecheck      # tsc --noEmit, strict, per workspace
+pnpm test           # Vitest
+pnpm check          # all of the above in the order CI uses
+pnpm build          # API bundle + both web apps
+pnpm api:openapi    # regenerate docs/api/openapi.json
+```
+
+## Troubleshooting
+
+| Symptom                                                       | Cause / fix                                                                                                          |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `ConfigurationError: Invalid environment configuration`       | A variable failed validation; the message names it. Run `pnpm setup`.                                                |
+| `DATABASE_URL must be set… in production`                     | Expected: production refuses the embedded driver.                                                                    |
+| API starts but `/health/ready` returns 503                    | Database not reachable. Check `DATABASE_URL` or run `pnpm db:migrate`.                                               |
+| `EADDRINUSE :4000`                                            | Another instance is running: `pnpm dev` starts three services; stop the stray one.                                   |
+| Migration fails halfway on the embedded database              | `pnpm db:reset` (development only); a failed migration in staging/production is investigated, never reset.           |
+| `next dev` reachable locally but not through a hosted preview | The dev server must bind `0.0.0.0` and the preview origin must be allowed — both are configured in `next.config.ts`. |

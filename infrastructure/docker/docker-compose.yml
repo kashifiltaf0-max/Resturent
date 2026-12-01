@@ -1,0 +1,49 @@
+# Optional local services. The default development path uses the embedded PostgreSQL (PGlite) and
+# needs none of this — start it only when you want to test against a real server or add Redis.
+#
+#   docker compose -f infrastructure/docker/docker-compose.yml up -d
+#   export DATABASE_URL=postgres://restaurant:restaurant@127.0.0.1:5432/restaurant
+#   pnpm db:migrate
+#
+name: restaurant-os
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: restaurant-os-postgres
+    environment:
+      POSTGRES_USER: restaurant
+      POSTGRES_PASSWORD: restaurant
+      POSTGRES_DB: restaurant
+      # Deterministic collation keeps index ordering stable across machines.
+      POSTGRES_INITDB_ARGS: '--locale-provider=icu --icu-locale=en-US --encoding=UTF8'
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U restaurant -d restaurant']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Not used by any code yet — added when caching and background jobs land (ADR-0006).
+  redis:
+    image: redis:7-alpine
+    container_name: restaurant-os-redis
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:

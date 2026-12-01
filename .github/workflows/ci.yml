@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+  NODE_ENV: test
+  LOG_LEVEL: silent
+
+jobs:
+  verify:
+    name: Lint, types, tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Formatting
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Tests
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
+
+      - name: OpenAPI document is current
+        run: |
+          pnpm api:openapi
+          if ! git diff --quiet docs/api/openapi.json; then
+            echo "::error::docs/api/openapi.json is out of date. Run 'pnpm api:openapi' and commit the result."
+            git diff --stat docs/api/openapi.json
+            exit 1
+          fi
+
+  database:
+    name: Migrations against real PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: restaurant
+          POSTGRES_PASSWORD: restaurant
+          POSTGRES_DB: restaurant
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U restaurant"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_DRIVER: postgres
+      DATABASE_URL: postgres://restaurant:restaurant@127.0.0.1:5432/restaurant
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Apply migrations
+        run: pnpm db:migrate
+
+      - name: Replay migrations (must be a no-op)
+        run: pnpm db:migrate
+
+      - name: Verify schema exists
+        run: |
+          pnpm --filter @restaurant-os/database exec tsx src/cli.ts status
+          pnpm --filter @restaurant-os/database exec tsx -e "
+            import { createDatabase } from './src/client';
+            import { queryRows } from './src/query';
+            import { sql } from 'drizzle-orm';
+            const db = await createDatabase();
+            const rows = await queryRows(db.db, sql\`select count(*)::int as n from drizzle.__drizzle_migrations\`);
+            await db.close();
+            if ((rows[0]?.n ?? 0) < 1) { console.error('no migrations recorded'); process.exit(1); }
+            console.log('migrations recorded:', rows[0]?.n);
+          "
+
+      - name: Reset and rebuild from scratch
+        run: pnpm db:reset
