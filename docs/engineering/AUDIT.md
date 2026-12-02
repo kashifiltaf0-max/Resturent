@@ -30,14 +30,14 @@ than adjusted.
 
 ### 1.1 Documents the task asked me to read
 
-| Document                | Expected                  | Found                                     | Consequence                                                                                                  |
-| ----------------------- | ------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| PRD                     | Product requirements      | ✅ `docs/PRD.md` — complete, v1.0         | Authoritative. Used for all product constraints.                                                             |
-| System Architecture     | Approved technical design | ❌ Only the **brief** that commissions it | Technology choices had to be derived from PRD §7 and the brief, and recorded as ADRs for later ratification. |
-| Database Schema         | Approved data model       | ❌ Only the **brief**                     | No domain tables were created. Schema conventions documented, migration pipeline built, tables deferred.     |
-| Development Master Plan | Approved work breakdown   | ❌ Only the **brief**                     | Milestones M0–M7 come from the brief; the tracker records them as _provisional_ until the plan is authored.  |
+| Document                | Expected                  | Found                                             | Consequence                                                                                                                        |
+| ----------------------- | ------------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| PRD                     | Product requirements      | ✅ `docs/PRD.md` — complete, v1.0                 | Authoritative. Used for all product constraints.                                                                                   |
+| System Architecture     | Approved technical design | ❌ Only the **brief** at audit time (now ✅ v1.0) | Technology choices were derived from PRD §7 and the brief, and recorded as ADRs; all six reconciled against the authored document. |
+| Database Schema         | Approved data model       | ❌ Only the **brief** at audit time (now ✅ v1.0) | No domain tables were created then. Conventions documented, migration pipeline built; the 113-table model is now specified.        |
+| Development Master Plan | Approved work breakdown   | ❌ Only the **brief** at audit time (now ✅ v1.0) | M0–M7 came from the brief; the authored plan now defines deliverables, acceptance criteria and gates.                              |
 
-This is the single most important finding of the audit — see **Blocker B1**.
+This was the single most important finding of the audit — see **Blocker B1**, now resolved.
 
 ---
 
@@ -98,28 +98,27 @@ deferrals, recorded in ADR-0006.
 
 ## 4. Foundational blockers (reported, not worked around)
 
-### B1 — The three downstream specifications do not exist
+### B1 — The three downstream specifications did not exist — ✅ **Resolved**
 
-`SYSTEM_ARCHITECTURE.md`, `DATABASE_SCHEMA.md` and `DEVELOPMENT_MASTER_PLAN.md` do not exist in the
-repository _or_ in the Drive folder — only the briefs that commission them. This is a deliberate
-stop-and-report item, because:
+`SYSTEM_ARCHITECTURE.md`, `DATABASE_SCHEMA.md` and `DEVELOPMENT_MASTER_PLAN.md` were absent from the
+repository _and_ from the Drive folder — only the briefs that commissioned them. This was reported as a
+stop-and-raise item because domain tables, the M1 API contract and the milestone breakdown all derive
+from those documents, and inventing them would have produced migrations destined for a rewrite.
 
-- **Domain tables cannot be designed yet.** The brief enumerates ~100 candidate entities and asks
-  for a full column-level specification. Inventing tables now would create migrations that must be
-  rewritten as soon as the real schema lands, and the PRD's first principle is "one source of truth".
-  → The foundation migration therefore creates only the `app` schema, a `updated_at` trigger
-  function and a tenant-context function. No product tables.
-- **API surface for M1 cannot be contracted yet.** Identity, organizations, branches and RBAC are
-  specified by the PRD at capability level; the entity and permission model comes from the schema
-  document and the plan.
-- **Milestones are provisional.** M0–M7 are taken from the Master Plan brief. When the plan is
-  authored they must be reconciled, and the tracker says so explicitly.
+**Resolution:** all three are now authored, in dependency order, against the stack already in place:
 
-**Impact:** foundation work (this task) is complete and unblocked. Product work (M1 onward) is
-blocked until these documents exist.
-**Recommendation:** author the three documents in dependency order (architecture → schema → plan)
-using the briefs already in `docs/`. The stack adopted here satisfies the briefs' stated
-constraints, so they can be written against it without rework.
+| Document                                                         | Version | Content                                                                                                                                    |
+| ---------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`../SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md)         | v1.0    | 29 modules, boundary rules, 10 end-to-end flows, API architecture, tenancy/security, AI design, event envelope, offline matrix, deployment |
+| [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md)                 | v1.0    | 113 tables at column level, ER diagrams, ledgers and snapshots, indexing, RLS, transaction boundaries, retention                           |
+| [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) | v1.0    | 21 workstreams, M0–M7 with deliverables and acceptance criteria, quality gates, risks, change control                                      |
+
+**Impact:** the foundation migration remains intentionally empty of product tables — still correct,
+because the schema document now governs what gets created, and its §L.4 specifies that M1's first
+migration covers tenancy, identity and access only. Product work (M1 onward) is **unblocked**.
+**One decision changed during authoring:** ADR-0006 deferred realtime/analytics/AI persistence; the
+specifications now fix those choices (SSE, transactional outbox, rebuildable summaries, dedicated `ai_*`
+tables), recorded in [ADR-0007](../adr/0007-realtime-outbox-analytics.md).
 
 ### B2 — This sandbox cannot host PostgreSQL, Docker or Redis
 
@@ -165,8 +164,8 @@ Every claim below was executed in this workspace, not assumed.
 | Dependency install            | `pnpm install`                               | 515 packages, no peer warnings                 |
 | Formatting                    | `pnpm format:check`                          | clean                                          |
 | Linting                       | `pnpm lint`                                  | 0 errors                                       |
-| Types (5 packages, strict)    | `pnpm typecheck`                             | clean                                          |
-| Tests                         | `pnpm test`                                  | 27 passed                                      |
+| Types (7 workspaces, strict)  | `pnpm typecheck`                             | clean                                          |
+| Tests                         | `pnpm test`                                  | 30 passed                                      |
 | Migration applies (in-memory) | `pnpm --filter @restaurant-os/database test` | 5 passed                                       |
 | Migration applies (on-disk)   | `pnpm db:migrate`                            | `1 recorded migration(s)`                      |
 | Idempotent replay             | `migrate()` twice                            | no error, still 1 record                       |

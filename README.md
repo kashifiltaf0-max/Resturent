@@ -75,8 +75,15 @@ Rationale and alternatives: [`docs/engineering/TECH_STACK.md`](docs/engineering/
 | [docs/planning/IMPLEMENTATION_TRACKER.md](docs/planning/IMPLEMENTATION_TRACKER.md)         | Milestones, workstreams, next 30 tasks                                 |
 | [CONTRIBUTING.md](CONTRIBUTING.md)                                                         | Definition of done                                                     |
 
-## Known blocker
+## Status
 
-`SYSTEM_ARCHITECTURE.md`, `DATABASE_SCHEMA.md` and `DEVELOPMENT_MASTER_PLAN.md` do not exist yet —
-only the briefs that commission them (`docs/*.brief.md`). Product work (M1 onward) is blocked until
-they are authored, in that order. Details: [`docs/engineering/AUDIT.md` §4](docs/engineering/AUDIT.md).
+Foundation (M0) is complete and green. The three specifications that gated product work are authored:
+
+| Spec                                                               | Version | Content                                                       |
+| ------------------------------------------------------------------ | ------- | ------------------------------------------------------------- |
+| [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)         | v1.0    | Modules, boundaries, flows, API, tenancy/security, AI, events |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)                 | v1.0    | 113 tables, RLS, ledgers, indexing, retention                 |
+| [docs/DEVELOPMENT_MASTER_PLAN.md](docs/DEVELOPMENT_MASTER_PLAN.md) | v1.0    | M0–M7 with deliverables, acceptance criteria and gates        |
+
+Next: **M1 — Platform core** (tenancy, identity, RBAC, catalogue), starting with deliverable `M1-01`.
+Details: [`docs/engineering/AUDIT.md` §4](docs/engineering/AUDIT.md).

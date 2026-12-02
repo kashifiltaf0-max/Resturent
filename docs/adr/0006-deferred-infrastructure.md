@@ -1,6 +1,6 @@
 # 0006 — Defer Redis, realtime transport, AI infrastructure and analytics tables
 
-**Date:** 2026-12-01 · **Status:** Accepted
+**Date:** 2026-12-01 · **Status:** Accepted — amended by [ADR-0007](0007-realtime-outbox-analytics.md)
 
 ## Context
 
@@ -31,3 +31,9 @@ callers: business writes go through services, and nothing assumes synchronous-on
 - Some M2 work will include introducing realtime and Redis together with their first consumer — a
   larger but coherent pull request.
 - Deferral is recorded so it reads as a decision rather than an oversight.
+
+## Amendment (ADR-0007)
+
+The deferral itself still stands, but the open questions it left are now settled: realtime uses **SSE**,
+Redis is an optional accelerator, events use a **transactional outbox in PostgreSQL**, and analytics and
+AI get dedicated rebuildable tables. See [ADR-0007](0007-realtime-outbox-analytics.md).

@@ -1,8 +1,9 @@
 # Database conventions
 
-Status: **provisional**. These conventions govern every table added by
-`docs/DATABASE_SCHEMA.md`; the document itself remains authoritative and may refine them.
-Anything here that conflicts with that document is resolved in the document's favour, with an ADR.
+Status: **active**. These conventions are the day-to-day rules for writing migrations;
+[`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md) v1.0 is the authoritative data model (tables, columns,
+indexes, policies, ledgers). This document explains _how_ to implement it consistently; where the two
+conflict, the schema document wins and this file is corrected.
 
 ## Structure
 

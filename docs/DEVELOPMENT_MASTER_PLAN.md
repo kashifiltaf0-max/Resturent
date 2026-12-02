@@ -1,0 +1,534 @@
+# DEVELOPMENT_MASTER_PLAN.md
+
+**Document type:** delivery plan
+**Product:** ServeMind — Restaurant OS
+**Version:** 1.0 — first authored version
+**Status:** Approved for implementation
+**Inputs:** [`PRD.md`](PRD.md), [`SYSTEM_ARCHITECTURE.md`](SYSTEM_ARCHITECTURE.md), [`DATABASE_SCHEMA.md`](DATABASE_SCHEMA.md)
+
+This document converts the product requirements into an execution plan: milestones, workstreams,
+deliverables, dependencies, acceptance criteria and the rules that keep delivery honest. The daily
+working subset lives in [`docs/planning/IMPLEMENTATION_TRACKER.md`](planning/IMPLEMENTATION_TRACKER.md);
+where the two disagree, this plan wins until it is amended.
+
+---
+
+## 1. How this plan is used
+
+| Audience       | Use                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| Engineering    | Take the next `⏭` deliverable, read its acceptance criteria, build it, prove it              |
+| Product/design | Confirm each milestone demo covers the promised screens in `docs/design/SCREEN_INVENTORY.md` |
+| QA             | Derive test cases from acceptance criteria; no criterion is "done" without a passing test    |
+| Stakeholders   | Judge progress by milestone exits, never by percentage-complete claims                       |
+
+**Rules of engagement**
+
+1. A milestone is complete only when **every** exit criterion is demonstrated on a running system.
+2. Deliverables are pulled in dependency order; nothing starts while a hard dependency is open.
+3. Every deliverable lands as a vertical slice: database → service → API → UI → tests, not a layer alone.
+4. Scope enters a milestone only through §12 (change control), never by quiet addition.
+5. Blockers are escalated the same day they are found, with options — not absorbed silently.
+
+---
+
+## 2. Delivery principles
+
+| Principle                                   | Consequence for the plan                                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Schema before behaviour**                 | M1 starts with the migration for tenancy/identity/access; no product code before its tables exist                                    |
+| **Vertical slices**                         | Each deliverable ends user-visible or API-visible; horizontal "infrastructure-only" sprints are rejected unless they unblock a slice |
+| **No mock functionality**                   | Features are either real end-to-end or absent from the build. Fixtures are allowed in tests only                                     |
+| **Everything is multi-tenant from day one** | Tenant isolation tests accompany the first endpoint, not a later hardening pass                                                      |
+| **Money and stock are append-only**         | No milestone may introduce an update-in-place shortcut on financial or inventory history                                             |
+| **AI is last and thin**                     | M6 exposes tools over data that already exists and is already trusted; AI never computes financial truth                             |
+| **Offline is designed, not retrofitted**    | M3 introduces the outbox/reconnect discipline that M7 then hardens                                                                   |
+| **Reversibility**                           | Every release ships behind an environment flag when it can break the ordering path                                                   |
+
+---
+
+## 3. Workstreams
+
+Twenty-one workstreams, each with a single accountable role. A workstream may span milestones; it never
+ships a partial slice into production without its tests.
+
+| WS    | Workstream                   | Accountable      | Scope                                                     | Milestones |
+| ----- | ---------------------------- | ---------------- | --------------------------------------------------------- | ---------- |
+| WS-01 | Platform foundation          | DevOps           | Skeleton, config, logging, errors, CI, migrations         | M0 ✅      |
+| WS-02 | Identity & access            | Backend          | Accounts, sessions, invitations, MFA readiness            | M1         |
+| WS-03 | Organization & multi-branch  | Backend          | Tenants, branches, settings, scope switching              | M1         |
+| WS-04 | RBAC & audit                 | Backend          | Roles, permissions, assignments, audit log                | M1         |
+| WS-05 | Customer experience          | Frontend         | Guest shell, menu, cart, tracking, feedback               | M2, M5     |
+| WS-06 | QR & tables                  | Backend          | Table registry, QR issue/rotate, session lifecycle        | M2         |
+| WS-07 | Products & menus             | Backend          | Catalogue, categories, modifiers, pricing, availability   | M1, M2     |
+| WS-08 | Orders & checkout            | Backend          | Order lifecycle, snapshots, status history                | M2         |
+| WS-09 | Kitchen display              | Frontend         | Ticket routing, stations, timers, realtime                | M2         |
+| WS-10 | POS                          | Frontend+Backend | Order entry, bills, payments, receipts                    | M3         |
+| WS-11 | Payments                     | Backend          | Provider abstraction, webhooks, idempotency, refunds      | M3         |
+| WS-12 | Inventory                    | Backend          | Ingredients, units, balances, movement ledger             | M4         |
+| WS-13 | Recipes & BOM                | Backend          | Versioned recipes, costing, consumption                   | M4         |
+| WS-14 | Procurement                  | Backend          | Suppliers, purchase orders, goods receipt                 | M4         |
+| WS-15 | Financial analytics          | Backend+Data     | Sales, cost, contribution, P&L, derived tables            | M5         |
+| WS-16 | Customer management          | Backend          | Profiles, consent, loyalty, segmentation                  | M5         |
+| WS-17 | Reviews & marketing          | Backend          | Feedback, responses, campaigns                            | M5         |
+| WS-18 | Employee management          | Backend          | Staff records, assignments, shift coverage                | M3         |
+| WS-19 | AI intelligence              | Backend+ML       | Tool registry, grounded retrieval, approvals, evals       | M6         |
+| WS-20 | Notifications & integrations | Backend          | Email/SMS/push, POS/accounting/webhook adapters           | M3, M7     |
+| WS-21 | Infrastructure & QA/security | DevOps+QA        | Deployments, backups, load, isolation, pen-test readiness | M0, M7     |
+
+---
+
+## 4. Milestone overview
+
+| ID  | Milestone                 | State                              | Theme                                                   | Exit gate (short)                                                       |
+| --- | ------------------------- | ---------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- |
+| M0  | Engineering foundation    | ✅ **Complete** (commit `7100e78`) | Tooling, DB connectivity, API/health, design tokens, CI | All quality gates green; readiness probe live                           |
+| M1  | Platform core             | ⏭ **Ready to start**               | Tenancy, identity, RBAC, branches, catalogue read model | A user of one tenant cannot read another tenant's data, proven by tests |
+| M2  | Customer ordering loop    | ⏸ Next after M1                    | QR → menu → cart → order → kitchen → status             | A guest places an order from a QR and sees it progress to _served_      |
+| M3  | Payments and operations   | ⏸ Deferred                         | Payments, refunds, POS, tables, staff                   | Money in, money out, shift closes to zero variance                      |
+| M4  | Inventory and procurement | ⏸ Deferred                         | Ingredients, recipes, ledger, purchasing, wastage       | Selling a dish deducts the correct stock at the correct cost            |
+| M5  | Business intelligence     | ⏸ Deferred                         | Financial analytics, customers, reviews, campaigns      | Owner dashboard matches independently computed numbers                  |
+| M6  | AI intelligence           | ⏸ Deferred                         | Tool registry, grounded Q&A, recommendations, approvals | Every AI figure traces to a tool call; no write without approval        |
+| M7  | Production readiness      | ⏸ Deferred                         | Hardening, load, DR, offline, pilot                     | Restore drill, load test and security review pass; pilot branch live    |
+
+**Dependency graph**
+
+```mermaid
+graph LR
+  M0[M0 Foundation ✅] --> M1[M1 Platform core]
+  M1 --> M2[M2 Ordering loop]
+  M2 --> M3[M3 Payments & operations]
+  M2 --> M4[M4 Inventory & procurement]
+  M3 --> M5[M5 Business intelligence]
+  M4 --> M5
+  M5 --> M6[M6 AI intelligence]
+  M3 --> M7[M7 Production readiness]
+  M4 --> M7
+  M6 --> M7
+```
+
+M3 and M4 can run in parallel once M2 exits; M5 needs both because profitability requires payments and
+costs. M6 requires M5 because the AI's authoritative answers read the financial summaries.
+
+---
+
+## 5. Milestone detail
+
+### M0 — Engineering foundation ✅
+
+**Objective:** a repository where feature work is cheap, safe and verifiable.
+
+| Deliverable                                                                  | Evidence                                    |
+| ---------------------------------------------------------------------------- | ------------------------------------------- |
+| Workspace, strict TypeScript, ESLint/Prettier, Vitest                        | `pnpm check` green                          |
+| Environment validation, dual-driver database connectivity                    | fail-fast config tests, `/health/ready` 200 |
+| Migrations + CLI (migrate/status/ping/reset/seed)                            | `pnpm db:migrate` idempotent, replay test   |
+| API composition root, error envelope, request IDs, pino redaction            | 17 API tests                                |
+| Shared TypeBox contracts, OpenAPI artefact, Swagger UI                       | 4 documented paths, no drift                |
+| Design tokens + 8 UI primitives + gallery                                    | `/design`                                   |
+| Guest and management shells with API proxy                                   | both `next build` green                     |
+| Screen inventory and Stitch preparation                                      | `docs/design/`                              |
+| CI (verify + real Postgres migration job)                                    | workflow green                              |
+| Engineering standards: DoD, coding, testing, API, logging, DB, design system | `docs/engineering/`                         |
+
+**Exit criteria (met):** `format:check`, `lint`, `typecheck`, `test` (30), `build`, `api:openapi`,
+`db:migrate` all pass locally and in CI; readiness probe reports the database reachable in < 10 ms.
+
+**Carried forward (deliberate):** no domain tables, no auth, no product screens — by design.
+
+---
+
+### M1 — Platform core ⏭
+
+**Objective:** the tenant, identity and access model that every later feature depends on, plus a
+read-only catalogue so the first real UI has real data.
+
+**Scope in**
+
+- Migration for `organizations`, `organization_settings`, `branches`, `branch_settings`, `users`,
+  `user_profiles`, `sessions`, `password_reset_tokens`, `memberships`, `roles`, `permissions`,
+  `role_permissions`, `user_role_assignments`, `invitations`, `audit_logs`, `outbox_events` with RLS
+  policies and the seed data for permissions, system roles and plans.
+- Authentication: register, login, refresh with rotation, logout, password reset, invited-user activation.
+- Tenant context: JWT claims (`sub`, `org`, `roles`, `branches`) + per-transaction `app.organization_id`.
+- Branch CRUD and scope switching; organization settings; user/membership management; role assignment.
+- Permission checks enforced server-side on every route; `403` before any data access.
+- Catalogue read model: categories, products, variants, modifier groups (read + admin write, no menus yet).
+- Audit logging on every mutation (actor, target, before/after, request id).
+- Management app: login, organization/branch switcher, team roster, catalogue list/detail screens.
+
+**Scope out:** menus, pricing lists, QR codes, orders, payments, inventory, AI.
+
+| Deliverable                     | Acceptance criteria                                                                                                                                                                       |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1-01 Domain migration + RLS    | Applies to empty DB and replays as no-op; every tenant table has RLS enabled and forced; cross-tenant read attempt returns zero rows under test                                           |
+| M1-02 Auth endpoints            | `/api/v1/auth/*` documented in OpenAPI; wrong password and unknown email return the same `401 UNAUTHENTICATED`; refresh rotates and revokes the old session; expired refresh yields `401` |
+| M1-03 Tenant context plugin     | Missing/invalid token → `401`; token for another org cannot access this org's resources (`404`, not `403`, to avoid existence leaks); request id and actor flow into logs and audit       |
+| M1-04 RBAC                      | Every protected route declares a permission; a cashier cannot call owner-only endpoints; role assignment changes take effect on the next request; tests cover allow + deny per role       |
+| M1-05 Branches & settings       | Branch create/update enforces unique `code` per org; branch-scoped queries never return another branch's rows for branch-limited roles                                                    |
+| M1-06 Invitations & memberships | Invite → accept → membership active; expired/used token rejected; removing a member revokes sessions and role assignments                                                                 |
+| M1-07 Audit log                 | Every mutation in M1 writes one audit row with actor, action, target, `request_id`; audit rows are immutable (update/delete denied at the DB level)                                       |
+| M1-08 Catalogue                 | Categories/products/variants/modifier groups CRUD with validation; soft delete hides from reads but preserves references; SKU uniqueness per org                                          |
+| M1-09 Management UI             | Login, switcher, roster, catalogue screens call the real API; no placeholder data; unauthorized actions are hidden _and_ rejected server-side                                             |
+| M1-10 Tenant isolation suite    | Automated test proving isolation for every M1 table: attempt to read/write with a foreign `organization_id` fails at repository and RLS level                                             |
+| M1-11 Seeds                     | Permissions, system roles, plans, units of measure seeded idempotently; `pnpm db:seed` twice = same state                                                                                 |
+
+**Dependencies:** M0 complete; `DATABASE_SCHEMA.md` §C.1–C.4, §C.6 (approved, authored); `SYSTEM_ARCHITECTURE.md`
+§6–§7 for boundaries.
+
+**Risks:** token/session design churn (mitigate by fixing the contract in M1-02 before UI work); RLS
+performance overhead (measure early with `explain analyze` on the isolation suite).
+
+**Demo script:** owner signs up → creates branch → invites manager → manager logs in, sees only their
+branch, adds a product → owner views audit log showing both actions.
+
+**Exit criteria:** every M1 deliverable demonstrated; isolation suite green in CI; OpenAPI covers all M1
+routes with no drift; management app has no mock data; `pnpm check` green; migration replay green.
+
+---
+
+### M2 — Customer ordering loop ⏸
+
+**Objective:** the first complete revenue path — a guest scans a table QR, orders, and the kitchen
+executes it.
+
+**Scope in**
+
+- Tables, QR codes, dining sessions (open/billed/closed, one open session per table).
+- Menus, menu composition, per-branch availability ("86"), service hours.
+- Cart with server-resolved prices; order creation with snapshots, idempotency, status machine
+  (`placed → confirmed → preparing → ready → served`, plus `cancelled`).
+- Kitchen stations, ticket routing by station, KDS board with timers and bump actions.
+- Realtime status for guest and kitchen (SSE), reconnect catch-up.
+- Guest app: QR entry, menu, product detail with modifiers, cart, checkout, live status, session bill view.
+- Management app: live orders list, order detail, manual confirm/cancel with reason.
+- Notification of order events through the outbox (in-app only in M2).
+
+**Scope out:** online payment (pay-at-counter only), POS order entry, refunds, inventory deduction, reviews.
+
+| Deliverable               | Acceptance criteria                                                                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M2-01 Tables & QR         | QR token is opaque and signed; rotating it invalidates the old code only; scanning an inactive code returns a clear guest-facing error                                |
+| M2-02 Dining sessions     | Second scan of the same table joins the open session; a table cannot have two open sessions (DB constraint proven by test); closing a session is idempotent           |
+| M2-03 Menu & availability | Guest menu reflects only published menus in service hours; marking an item unavailable hides it immediately on next fetch; branch A's changes never affect branch B   |
+| M2-04 Cart                | Client-supplied prices are ignored; editing quantity recomputes totals server-side; abandoned carts expire and do not block ordering                                  |
+| M2-05 Order creation      | Same idempotency key twice produces one order and one set of events; totals equal the sum of persisted line values; `order_status_history` has one row per transition |
+| M2-06 Status machine      | Illegal transitions rejected with `409 CONFLICT`; only permitted actors can transition (guest cannot mark _served_); every transition emits an outbox event           |
+| M2-07 Kitchen tickets     | Items route to the correct station by product config; a ticket for a cancelled item is withdrawn; KDS shows elapsed time and honours station scope                    |
+| M2-08 Realtime            | Guest status updates arrive without polling; a dropped connection reconnects and converges to the current status without duplicate UI entries                         |
+| M2-09 Guest UI            | Complete order placed on a phone-width viewport against the real API; loading/empty/error states implemented; no mocked data paths                                    |
+| M2-10 Management UI       | New order appears within 2 s; cancel requires a reason and writes audit; the list survives page reload                                                                |
+| M2-11 E2E test            | Playwright test: scan → order → kitchen bump → guest sees _served_, run in CI against a seeded database                                                               |
+
+**Dependencies:** M1 (tenant context, RBAC, catalogue); schema §C.7–C.12.
+
+**Risks:** status-machine disagreement between guest/kitchen (fix the transition table in M2-06 before UI);
+SSE through proxies (verify on the deployment target in M2-08, not locally only).
+
+**Exit criteria:** M2-11 E2E green in CI; a manual demo completes the loop on a real phone over the
+preview URL; no endpoint returns mock data; OpenAPI updated; performance: menu fetch p95 < 300 ms with
+200 products.
+
+---
+
+### M3 — Payments and operations ⏸
+
+**Objective:** money is collected and reconciled, the counter runs on the same data as the guest app.
+
+**Scope in**
+
+- Payment provider abstraction (one live adapter + cash), webhook ingestion with signature verification
+  and replay-safe processing, idempotent capture, partial and full refunds with approval.
+- POS: shift open/close with float and blind count, bill generation from sessions, split payments,
+  receipts (PDF), cash drawer events.
+- Receipts and tax lines per branch settings; daily cash reconciliation report.
+- Employees, assignments and shift schedules (WS-18), used by POS attribution.
+- Outbox-driven notifications for payment success/failure.
+
+**Scope out:** inventory deduction, profitability analytics, delivery integration, offline POS queue.
+
+| Deliverable                | Acceptance criteria                                                                                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M3-01 Provider abstraction | Second provider can be added without touching order code; adapter contract covered by tests using a stub provider                                                     |
+| M3-02 Webhooks             | Invalid signature rejected and logged; duplicate event processed once (`provider_event_id` unique); out-of-order events converge to correct final state               |
+| M3-03 Capture & refunds    | Refund cannot exceed captured amount (DB check + service guard); refund over threshold requires an approver; every refund appears in `payment_transactions` and audit |
+| M3-04 Shift reconciliation | Closing a shift computes expected cash from payments; variance is recorded, never adjusted away; a shift cannot close twice                                           |
+| M3-05 Bills & splits       | Bill totals equal the sum of its items; splitting across methods sums to the bill total; a bill cannot be voided after capture                                        |
+| M3-06 Receipts             | Receipt prints branch details, tax breakdown and payment method; reprint is idempotent and audited                                                                    |
+| M3-07 Employees            | Staff records link to optional logins; shift assignment drives POS attribution; terminated staff cannot open a shift                                                  |
+| M3-08 Reconciliation job   | Nightly job compares `payments` against `payment_transactions` and reports divergence instead of correcting silently                                                  |
+
+**Dependencies:** M2 (orders), M1 (RBAC for approvals); schema §C.13–C.14, §C.4.
+
+**Exit criteria:** full demo day simulated end to end (guest order → cash and card payment → shift close
+with zero unexplained variance); refunds reflected in reports; webhook replay test green; no card data
+stored anywhere (asserted by test scanning persisted payloads).
+
+---
+
+### M4 — Inventory and procurement ⏸
+
+**Objective:** stock and cost become trustworthy — the ledger is the source of truth.
+
+**Scope in**
+
+- Ingredients, units and conversions, inventory locations, initial stock and counts with variance approval.
+- Recipe versioning with cost snapshots; automatic consumption on order completion (policy-driven),
+  including modifiers; wastage capture with reason codes; transfers between branches.
+- Suppliers, supplier products, purchase orders with approval, goods receipts (partial), supplier invoices.
+- Reorder suggestions from reorder points and consumption velocity (rule-based, no AI yet).
+- Low-stock and expiry alerts; inventory valuation report.
+
+**Scope out:** forecasting, AI purchasing, multi-warehouse beyond branch locations.
+
+| Deliverable             | Acceptance criteria                                                                                                                                               |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M4-01 Ledger            | Every stock change is a movement; `inventory_balances` always equals the sum of movements for the location/ingredient (verified by a reconciliation test)         |
+| M4-02 Consumption       | Completing an order deducts exactly the recipe quantities for the active version, with idempotency so a retry cannot double-deduct; modifier ingredients included |
+| M4-03 Recipe versioning | Editing a recipe creates a new version; historical orders keep their original cost; at most one active version enforced by the DB                                 |
+| M4-04 Counts            | Count submission computes variance against snapshot; approval writes correction movements; approved counts are immutable                                          |
+| M4-05 Procurement       | PO approval enforced by permission; receipt can be partial and updates PO received quantities; receiving writes movements with unit cost                          |
+| M4-06 Transfers         | Dispatch and receipt are separate, both audited; in-transit stock is visible; a cancelled transfer returns stock                                                  |
+| M4-07 Wastage           | Wastage reduces stock and appears in cost of goods; reason codes are mandatory                                                                                    |
+| M4-08 Valuation         | Valuation report derives from movements at latest cost; totals reconcile with the P&L cost figure                                                                 |
+
+**Dependencies:** M2 (orders) for consumption; M3 recommended but only for cost reporting; schema §C.15–C.17.
+
+**Risks:** cost method ambiguity (fixed: latest unit cost snapshot at movement time, documented in
+`DATABASE_SCHEMA.md` §E.3); negative stock policy needs a product decision per tenant (configurable).
+
+**Exit criteria:** one week of simulated service with stock never drifting from the ledger; cost of
+goods for a day reproducible from movements alone; PO → receipt → stock → cost chain demonstrated.
+
+---
+
+### M5 — Business intelligence ⏸
+
+**Objective:** owners can answer "are we making money, and where?" without exporting spreadsheets.
+
+**Scope in**
+
+- `daily_summaries` built from events, rebuildable; frozen `reporting_snapshots` for period comparisons.
+- Sales, product mix, category performance, discount and refund analysis, tax summary.
+- Cost of goods from inventory movements; gross margin per product and per branch; expense capture;
+  contribution and simple P&L.
+- Customers: profiles, consent history, loyalty accrual/redemption, segmentation basics.
+- Reviews: capture, moderation, responses; complaint categories feeding quality reporting.
+- Campaigns (email/SMS through the notification port) with redemption tracking.
+- Management dashboards and export (CSV) for the reports above.
+
+**Scope out:** AI narrative answers, forecasting, cross-tenant benchmarks.
+
+| Deliverable               | Acceptance criteria                                                                                                                      |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| M5-01 Summaries           | Rebuilt from scratch they equal incremental values (property test); a late refund updates the affected day and only that day             |
+| M5-02 Sales reporting     | Totals reconcile to the sum of orders for the period with zero difference; timezone boundaries use branch local days                     |
+| M5-03 Profitability       | Product margin = (net sales − cogs)/net sales using snapshotted costs; unknown costs are surfaced as _cost incomplete_, never as zero    |
+| M5-04 Expenses & P&L      | Expenses by category roll into contribution; report states its basis and period                                                          |
+| M5-05 Customers & consent | Consent history is append-only; withdrawn consent blocks marketing sends immediately; loyalty balance equals the sum of its transactions |
+| M5-06 Reviews             | One review per order; average rating matches stored reviews; responses are attributed and audited                                        |
+| M5-07 Exports             | CSV export matches on-screen figures exactly and records who exported what                                                               |
+
+**Dependencies:** M3 (payments) and M4 (costs) complete; schema §C.18–C.20.
+
+**Exit criteria:** an owner-facing dashboard whose numbers an accountant can independently reproduce
+from the transactional tables; every report states period, basis and freshness; no report reads
+transactional tables during peak hours.
+
+---
+
+### M6 — AI intelligence ⏸
+
+**Objective:** grounded, permission-aware assistance that answers from the same numbers the dashboards show.
+
+**Scope in**
+
+- Tool registry (`ai_tool_definitions`) over existing services: sales summary, product performance,
+  inventory position, wastage, purchase suggestions, staff coverage.
+- Conversation with streaming answers, tool calls logged (`ai_tool_executions`) with `result_hash`,
+  citations to the tool and period, and `dataSource` + `generatedAt` on every figure.
+- Recommendation engine over summaries (menu engineering, waste reduction, staffing) with lifecycle
+  (`new → seen → accepted/dismissed`).
+- Forecasts (sales, ingredient demand) stored in `ai_forecasts`, clearly labelled as estimates.
+- Approvals workflow: AI proposes a purchase order / availability change / price change; a human with
+  permission approves or rejects; execution is performed by the owning module with the human as actor.
+- Guardrails: no write tools; tenant-scoped tools; prompt-injection screening on customer-supplied text;
+  cost and rate limits (`ai_usage_records`); refusal when data is insufficient.
+- Evaluation suite: golden questions with expected tool calls and figure ranges, run in CI.
+
+**Scope out:** autonomous actions, model fine-tuning, cross-tenant learning.
+
+| Deliverable            | Acceptance criteria                                                                                                                            |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| M6-01 Tool registry    | Adding a tool requires no change to the conversation layer; unknown tool call is rejected, not improvised                                      |
+| M6-02 Grounded answers | Every numeric claim in an answer maps to a logged tool execution with a hash; a question outside the tenant's data returns "insufficient data" |
+| M6-03 Permissions      | A cashier's AI session cannot retrieve owner-only figures, even if asked directly; denial is logged                                            |
+| M6-04 Approvals        | No AI-originated write occurs without an approval row, an approving user and an audit entry; expired approvals cannot execute                  |
+| M6-05 Cost control     | Per-org quota enforced; exceeding it degrades gracefully with a clear message                                                                  |
+| M6-06 Evals            | Golden set of ≥ 30 questions passes at the agreed threshold; regression blocks merge                                                           |
+
+**Dependencies:** M5 (trusted summaries); schema §C.21.
+
+**Exit criteria:** eval suite green; a demo where an owner asks a question, sees cited figures, approves a
+proposed purchase order, and the PO appears with the owner as actor in the audit log.
+
+---
+
+### M7 — Production readiness ⏸
+
+**Objective:** operate the system for real restaurants with confidence.
+
+**Scope in**
+
+- Multi-branch hardening: branch switcher performance, cross-branch permissions, organization-level settings.
+- Offline resilience for POS and KDS: queued actions, replay on reconnect, conflict handling, visible sync state.
+- Performance: load test at target concurrency, index review, query budgets, caching for hot reads.
+- Security: dependency audit, secret rotation procedure, penetration-test readiness checklist, rate limiting.
+- Reliability: backups with verified restore drill, migration rollback drill, runbooks, alerting and dashboards.
+- Deployment: production environment, zero-downtime deploys, staging parity, feature flags.
+- Pilot: one real branch for two weeks with daily review; fix list triaged into follow-up milestones.
+
+**Exit criteria:** restore drill completed inside the RTO with data intact; load test meets PRD targets;
+security checklist signed; pilot branch runs a full week without a Sev-1; on-call runbooks published.
+
+---
+
+## 6. Cross-cutting quality gates
+
+**Every pull request**
+
+| Gate          | Requirement                                                               |
+| ------------- | ------------------------------------------------------------------------- |
+| Format & lint | `pnpm format:check`, `pnpm lint` clean                                    |
+| Types         | `pnpm typecheck` across all workspaces                                    |
+| Tests         | Unit + integration for changed modules; no skips without a linked issue   |
+| Contracts     | Any route change updates `docs/api/openapi.json`; drift fails CI          |
+| Migrations    | New migration applies, replays as no-op, and updates `DATABASE_SCHEMA.md` |
+| Docs          | Behavioural change updates the relevant doc in the same PR                |
+
+**Every milestone exit**
+
+| Gate          | Requirement                                                                  |
+| ------------- | ---------------------------------------------------------------------------- |
+| Demo          | Scripted demo on a running deployment, not a slide                           |
+| Acceptance    | Every deliverable criterion demonstrated and ticked in the tracker           |
+| Isolation     | Tenant isolation suite green for all tables introduced                       |
+| Performance   | Documented p95 for the milestone's hot paths, compared to budget             |
+| Security      | New endpoints reviewed for authorization and input validation                |
+| Observability | New flows emit logs/metrics sufficient to debug a failure without a debugger |
+
+---
+
+## 7. Definition of Done (deliverable level)
+
+A deliverable is done when: the vertical slice works against a real database; authorization is enforced
+server-side; errors use the standard envelope; the happy path and at least one failure path are tested;
+contracts and docs are updated; the tracker row is ticked with evidence; and a reviewer has confirmed the
+acceptance criteria rather than the code's existence.
+
+---
+
+## 8. Release and deployment cadence
+
+| Environment | Purpose                                               | Deploy trigger                                |
+| ----------- | ----------------------------------------------------- | --------------------------------------------- |
+| Local       | Development with PGlite or Docker Postgres            | on demand                                     |
+| Preview     | Per-branch ephemeral environment for review and demos | every push                                    |
+| Staging     | Migration rehearsal, load tests, pilot shadow data    | on milestone exit                             |
+| Production  | Real tenants                                          | tagged release, migrations as a separate step |
+
+Migrations always run before the new application version, are backwards compatible with the previous
+version, and are never bundled into an application boot on production.
+
+---
+
+## 9. Roles and ownership
+
+| Role              | Owns                                        | Decides                                      |
+| ----------------- | ------------------------------------------- | -------------------------------------------- |
+| Lead architect    | Boundaries, schema, ADRs                    | Architecture changes, spec amendments        |
+| Backend engineer  | Services, API, migrations                   | Implementation detail within boundaries      |
+| Frontend engineer | Guest/management/POS/KDS apps               | Component structure within the design system |
+| Database engineer | Schema, indexes, RLS, performance           | Indexing and query plans                     |
+| QA                | Test strategy, E2E, acceptance verification | Whether a criterion is truly met             |
+| DevOps            | CI/CD, environments, observability          | Deployment mechanics                         |
+| Product/design    | Screen inventory, UX flows                  | Scope priorities within a milestone          |
+
+No deliverable has two accountable roles. Shared ownership is a defect in the plan.
+
+---
+
+## 10. Sequencing rules and critical path
+
+1. **Schema → service → API → UI → tests** within a milestone; never UI before its API exists.
+2. **Critical path:** M1 tenancy/RBAC → M2 orders/status → M3 payments → M5 summaries → M6 AI.
+   Inventory (M4) can absorb schedule pressure without delaying M5's revenue reporting, but not M5's
+   profitability.
+3. **Parallel-safe work:** design/Stitch screens for a milestone may start once its scope table is fixed;
+   they must be reviewed against the real API before implementation.
+4. **Cut order under pressure:** campaigns → loyalty → reviews → forecasting → AI recommendations.
+   Never cut: tenant isolation, payment correctness, stock ledger integrity, audit trail.
+5. **No milestone starts while its hard dependency's exit criteria are unmet**, even if the code "mostly works".
+
+---
+
+## 11. Risk register
+
+| ID   | Risk                                              | Impact   | Mitigation                                                               | Milestone |
+| ---- | ------------------------------------------------- | -------- | ------------------------------------------------------------------------ | --------- |
+| R-01 | Tenant data leak through a missed scope filter    | Critical | RLS + repository scope + isolation suite per table                       | M1        |
+| R-02 | Payment provider differences force rework         | High     | Adapter contract fixed before first integration; stub provider tests     | M3        |
+| R-03 | Stock drift from async consumption                | High     | Idempotent movements in the order transaction; daily reconciliation test | M4        |
+| R-04 | Reporting numbers disagree with transactions      | High     | Summaries rebuildable and reconciled nightly; no manual edits            | M5        |
+| R-05 | AI hallucinated figures                           | High     | Tool-only answers, result hashes, "insufficient data" refusal, evals     | M6        |
+| R-06 | Offline POS conflicts duplicate orders            | Medium   | Idempotency keys on all writes; replay tested                            | M7        |
+| R-07 | Migration locks during service hours              | Medium   | Online index builds, backwards-compatible steps, staging rehearsal       | M7        |
+| R-08 | Scope creep from "small" feature requests         | Medium   | Change control §12; tracker is the only queue                            | all       |
+| R-09 | Kitchen/guest status disagreement                 | Medium   | Single transition table, server-enforced                                 | M2        |
+| R-10 | Design drift between Stitch output and UI package | Low      | Tokens + primitives are the contract; screens reviewed against them      | M2+       |
+
+---
+
+## 12. Change control
+
+1. Any new scope enters as a written proposal: what, why, which milestone, what it displaces.
+2. The lead architect and product owner accept or reject in writing; accepted changes update this plan and
+   the tracker in the same PR.
+3. A change that violates a boundary in `SYSTEM_ARCHITECTURE.md` requires an ADR before implementation.
+4. Emergency fixes may skip the queue but must be retro-documented within two working days.
+5. Dates are only revised at milestone boundaries, never silently mid-milestone.
+
+---
+
+## 13. Tracking and reporting
+
+- `docs/planning/IMPLEMENTATION_TRACKER.md` holds the live status of every deliverable, one row per item,
+  with evidence links.
+- Weekly report: milestone state, deliverables completed, blockers, risks changed, next week's intent.
+- A milestone shows **percentage complete** only when derived from ticked deliverables — never estimated.
+- Blockers are reported the day they are found, with the decision needed and the options available.
+
+---
+
+## 14. Appendix — milestone coverage
+
+| PRD area                   | Modules                                  | Milestones | Primary screens                                                    |
+| -------------------------- | ---------------------------------------- | ---------- | ------------------------------------------------------------------ |
+| A. Customer experience     | Menu, cart, ordering, tracking, feedback | M2, M5     | `SCR-GST-01…12`                                                    |
+| B. Kitchen operations      | Stations, tickets, KDS                   | M2         | `SCR-KDS-01…05`                                                    |
+| C. Order management        | Orders, status, history                  | M2         | `SCR-WTR-01…06`                                                    |
+| D. Payments & POS          | Payments, bills, refunds, shifts         | M3         | `SCR-CSH-01…10`                                                    |
+| E. Inventory & procurement | Ingredients, recipes, ledger, purchasing | M4         | `SCR-INV-01…09`                                                    |
+| F. Analytics & AI          | Summaries, reports, AI, approvals        | M5, M6     | `SCR-OWN-01…08`                                                    |
+| G. Platform & admin        | Tenants, branches, users, roles, audit   | M1         | `SCR-BRM-01…06`, `SCR-ORG-01…05`, `SCR-PLT-01…04`, `SCR-SYS-01…03` |
+
+Full screen-to-role mapping: [`docs/design/SCREEN_INVENTORY.md`](design/SCREEN_INVENTORY.md).
+
+---
+
+## 15. Immediate next actions
+
+1. **M1-01** — author the domain migration (tenancy, identity, access, audit, outbox) with RLS and seeds.
+2. **M1-02** — fix the auth contract (`/api/v1/auth/*`) in `packages/contracts` before any UI.
+3. **M1-10** — write the tenant-isolation test harness alongside M1-01, not after it.
+4. Keep `docs/api/openapi.json` and this plan's acceptance criteria in step with every PR.

@@ -1,9 +1,9 @@
 # Implementation tracker
 
 Single place to see what is built, what is next and what is blocked. It is the working subset of
-`DEVELOPMENT_MASTER_PLAN.md` — which **does not exist yet** (only its brief does), so milestones,
-workstreams and agent roles below are transcribed from the brief and are **provisional** until that
-document is authored.
+[`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md), which is now authored and
+authoritative: milestone scope, deliverable IDs (`M1-01`…`M1-11`) and acceptance criteria live there,
+and this file tracks their state. Where the two disagree, the plan wins until it is amended.
 
 **Update rule:** the tracker is updated in the same pull request that changes a status. A task is
 `Done` only when its acceptance criteria are met and its tests pass in CI.
@@ -20,20 +20,26 @@ document is authored.
 
 ## Milestones
 
-| ID  | Milestone                 | State                                                         | Exit criteria                                                                                                   |
-| --- | ------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| M0  | Engineering foundation    | ✅ **Complete**                                               | Repo, tooling, DB + migrations, env management, lint/types/tests, API docs, design system, screen inventory, CI |
-| M1  | Platform core             | ⛔ Blocked on `DATABASE_SCHEMA.md` / `SYSTEM_ARCHITECTURE.md` | Auth, organizations, branches, memberships, RBAC, audit log — with tenant-isolation tests                       |
-| M2  | Customer ordering loop    | ⛔ Blocked on M1                                              | QR → menu → cart → order → kitchen → tracked status, end to end                                                 |
-| M3  | Payments and operations   | ⏸ Deferred                                                    | Payment adapters, POS, tables, refunds, operational reports                                                     |
-| M4  | Inventory and procurement | ⏸ Deferred                                                    | Ingredients, recipe versioning, stock movements, purchasing, wastage, reconciliation                            |
-| M5  | Business intelligence     | ⏸ Deferred                                                    | Financial calculations, profitability, branch analytics, customer insights                                      |
-| M6  | AI intelligence           | ⏸ Deferred                                                    | Tool registry, grounded analytics, recommendations, forecasting, approvals                                      |
-| M7  | Production readiness      | ⏸ Deferred                                                    | Multi-branch hardening, load/security testing, offline resilience, backup restore, pilot                        |
+| ID  | Milestone                 | State                | Exit criteria                                                                                                   |
+| --- | ------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------- |
+| M0  | Engineering foundation    | ✅ **Complete**      | Repo, tooling, DB + migrations, env management, lint/types/tests, API docs, design system, screen inventory, CI |
+| M1  | Platform core             | ⏭ **Ready to start** | Auth, organizations, branches, memberships, RBAC, catalogue read model, audit log — with tenant-isolation tests |
+| M2  | Customer ordering loop    | ⏸ Next after M1      | QR → menu → cart → order → kitchen → tracked status, end to end                                                 |
+| M3  | Payments and operations   | ⏸ Deferred           | Payment adapters, POS, tables, refunds, operational reports                                                     |
+| M4  | Inventory and procurement | ⏸ Deferred           | Ingredients, recipe versioning, stock movements, purchasing, wastage, reconciliation                            |
+| M5  | Business intelligence     | ⏸ Deferred           | Financial calculations, profitability, branch analytics, customer insights                                      |
+| M6  | AI intelligence           | ⏸ Deferred           | Tool registry, grounded analytics, recommendations, forecasting, approvals                                      |
+| M7  | Production readiness      | ⏸ Deferred           | Multi-branch hardening, load/security testing, offline resilience, backup restore, pilot                        |
 
-Milestone contents come from `docs/DEVELOPMENT_MASTER_PLAN.brief.md` §E and may be resequenced when
-the plan is written. The dependency order above (schema before product code) is not negotiable: it
-follows from the PRD's requirement that the domain model exist before implementation.
+Milestone contents, deliverables and exit criteria are defined in
+[`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) §5. The dependency order above
+(schema before product code) is not negotiable: it follows from the PRD's requirement that the domain
+model exist before implementation. The three specifications that once gated M1 are now authored —
+`SYSTEM_ARCHITECTURE.md`, `DATABASE_SCHEMA.md` and `DEVELOPMENT_MASTER_PLAN.md`, all v1.0.
+
+**M1 deliverables (from the plan):** `M1-01` domain migration + RLS · `M1-02` auth endpoints ·
+`M1-03` tenant context · `M1-04` RBAC · `M1-05` branches/settings · `M1-06` invitations ·
+`M1-07` audit log · `M1-08` catalogue · `M1-09` management UI · `M1-10` isolation suite · `M1-11` seeds.
 
 ---
 
@@ -71,69 +77,70 @@ follows from the PRD's requirement that the domain model exist before implementa
 
 Twenty-one workstreams from the Master Plan brief. "Owner" is the responsibility area, not a person.
 
-| WS    | Workstream                   | Scope                                                            | M   | State | Depends on    |
-| ----- | ---------------------------- | ---------------------------------------------------------------- | --- | ----- | ------------- |
-| WS-01 | Platform foundation          | App skeleton, config, logging, errors, CI, migrations            | M0  | ✅    | —             |
-| WS-02 | Identity & access            | Accounts, sessions, MFA readiness, invitations                   | M1  | ⛔    | Schema        |
-| WS-03 | Organization & multi-branch  | Tenants, branches, settings, scope switching                     | M1  | ⛔    | Schema, WS-02 |
-| WS-04 | RBAC & audit                 | Roles, permissions, assignments, audit log                       | M1  | ⛔    | WS-02, WS-03  |
-| WS-05 | Customer experience          | Guest shell, menu, cart, tracking, feedback                      | M2  | ⛔    | WS-07, WS-08  |
-| WS-06 | QR & tables                  | Table registry, QR issue/rotate, session lifecycle               | M2  | ⛔    | WS-03         |
-| WS-07 | Products & menus             | Catalogue, categories, modifiers, pricing, availability          | M2  | ⛔    | Schema        |
-| WS-08 | Orders & checkout            | Order lifecycle, snapshots, status history                       | M2  | ⛔    | WS-07         |
-| WS-09 | Kitchen display              | Ticket routing, stations, timers, realtime                       | M2  | ⛔    | WS-08         |
-| WS-10 | POS                          | Order entry, bills, payments, receipts                           | M3  | ⏸     | WS-08, WS-11  |
-| WS-11 | Payments                     | Provider abstraction, webhooks, idempotency, refunds             | M3  | ⏸     | WS-08         |
-| WS-12 | Inventory                    | Ingredients, units, balances, movement ledger                    | M4  | ⏸     | Schema, WS-07 |
-| WS-13 | Recipes & BOM                | Versioned recipes, costing, consumption                          | M4  | ⏸     | WS-12         |
-| WS-14 | Procurement                  | Suppliers, purchase orders, goods receipt                        | M4  | ⏸     | WS-12         |
-| WS-15 | Financial analytics          | Sales, cost, contribution, P&L, derived tables                   | M5  | ⏸     | WS-08, WS-12  |
-| WS-16 | Customer management          | Profiles, consent, loyalty, segmentation                         | M5  | ⏸     | WS-02, WS-05  |
-| WS-17 | Reviews & marketing          | Feedback, responses, campaigns                                   | M5  | ⏸     | WS-05         |
-| WS-18 | Employee management          | Staff records, assignments, shift coverage                       | M3  | ⏸     | WS-03, WS-04  |
-| WS-19 | AI intelligence              | Tool registry, grounded retrieval, approvals, evals              | M6  | ⏸     | WS-15         |
-| WS-20 | Notifications & integrations | Email/SMS/push, POS/accounting/webhook adapters                  | M3  | ⏸     | WS-01         |
-| WS-21 | Infrastructure & QA/security | Deployments, backups, load, tenant isolation, pen-test readiness | M7  | ⏸     | all           |
+| WS    | Workstream                   | Scope                                                            | M      | State | Depends on    |
+| ----- | ---------------------------- | ---------------------------------------------------------------- | ------ | ----- | ------------- |
+| WS-01 | Platform foundation          | App skeleton, config, logging, errors, CI, migrations            | M0     | ✅    | —             |
+| WS-02 | Identity & access            | Accounts, sessions, MFA readiness, invitations                   | M1     | ⏭     | M1-01         |
+| WS-03 | Organization & multi-branch  | Tenants, branches, settings, scope switching                     | M1     | ⏭     | M1-01, WS-02  |
+| WS-04 | RBAC & audit                 | Roles, permissions, assignments, audit log                       | M1     | ⏭     | WS-02, WS-03  |
+| WS-05 | Customer experience          | Guest shell, menu, cart, tracking, feedback                      | M2     | ⏸     | WS-07, WS-08  |
+| WS-06 | QR & tables                  | Table registry, QR issue/rotate, session lifecycle               | M2     | ⏸     | WS-03         |
+| WS-07 | Products & menus             | Catalogue, categories, modifiers, pricing, availability          | M1, M2 | ⏭     | M1-01         |
+| WS-08 | Orders & checkout            | Order lifecycle, snapshots, status history                       | M2     | ⏸     | WS-07         |
+| WS-09 | Kitchen display              | Ticket routing, stations, timers, realtime                       | M2     | ⏸     | WS-08         |
+| WS-10 | POS                          | Order entry, bills, payments, receipts                           | M3     | ⏸     | WS-08, WS-11  |
+| WS-11 | Payments                     | Provider abstraction, webhooks, idempotency, refunds             | M3     | ⏸     | WS-08         |
+| WS-12 | Inventory                    | Ingredients, units, balances, movement ledger                    | M4     | ⏸     | Schema, WS-07 |
+| WS-13 | Recipes & BOM                | Versioned recipes, costing, consumption                          | M4     | ⏸     | WS-12         |
+| WS-14 | Procurement                  | Suppliers, purchase orders, goods receipt                        | M4     | ⏸     | WS-12         |
+| WS-15 | Financial analytics          | Sales, cost, contribution, P&L, derived tables                   | M5     | ⏸     | WS-08, WS-12  |
+| WS-16 | Customer management          | Profiles, consent, loyalty, segmentation                         | M5     | ⏸     | WS-02, WS-05  |
+| WS-17 | Reviews & marketing          | Feedback, responses, campaigns                                   | M5     | ⏸     | WS-05         |
+| WS-18 | Employee management          | Staff records, assignments, shift coverage                       | M3     | ⏸     | WS-03, WS-04  |
+| WS-19 | AI intelligence              | Tool registry, grounded retrieval, approvals, evals              | M6     | ⏸     | WS-15         |
+| WS-20 | Notifications & integrations | Email/SMS/push, POS/accounting/webhook adapters                  | M3     | ⏸     | WS-01         |
+| WS-21 | Infrastructure & QA/security | Deployments, backups, load, tenant isolation, pen-test readiness | M7     | ⏸     | all           |
 
 ---
 
 ## Next 30 engineering tasks
 
-Ordered by dependency, not by wish. Each item is sized to be one reviewable pull request.
-`Blocked` means it cannot start until the named document exists.
+Ordered by dependency, not by wish. Each item is sized to be one reviewable pull request. `Depends on`
+names the deliverable or document that must exist first; nothing here is blocked on a missing
+specification any more — T-01…T-03 delivered them.
 
-| ID   | Task                                                                                                 | Priority | Depends on           | Owner             | Acceptance                                                         |
-| ---- | ---------------------------------------------------------------------------------------------------- | -------- | -------------------- | ----------------- | ------------------------------------------------------------------ |
-| T-01 | Author `SYSTEM_ARCHITECTURE.md` from its brief, ratifying or amending the choices in `TECH_STACK.md` | P0       | —                    | Lead architect    | Document exists, reviewed, ADRs reconciled                         |
-| T-02 | Author `DATABASE_SCHEMA.md` (entity inventory, columns, keys, indexes, RLS)                          | P0       | T-01                 | Database engineer | Full schema for platform, identity, catalogue, ordering at minimum |
-| T-03 | Author `DEVELOPMENT_MASTER_PLAN.md`; reconcile milestones M1–M7 with this tracker                    | P0       | T-01, T-02           | Eng manager       | Plan approved; tracker links to it                                 |
-| T-04 | Project conventions: module template, repository pattern, service boundaries                         | P1       | T-01                 | Backend architect | One reference module in `apps/api/src/modules/` documented         |
-| T-05 | Request context: tenant, branch, user, permissions resolved per request                              | P1       | T-02                 | Backend architect | Middleware + tests for missing/invalid context                     |
-| T-06 | Migrations for `organizations`, `branches`, `users`, `memberships`                                   | P1       | T-02                 | Database engineer | Replayable, FKs and tenant columns present                         |
-| T-07 | Session authentication (password hashing, tokens, refresh, revocation)                               | P1       | T-06                 | Auth workstream   | Sign-in/out/refresh tests; no plaintext secrets                    |
-| T-08 | RBAC model: roles, permissions, assignment, enforcement helper                                       | P1       | T-06                 | Auth workstream   | Permission matrix tests, including deny-by-default                 |
-| T-09 | Tenant isolation enforcement (RLS policies + `SET LOCAL` per request)                                | P1       | T-06                 | Database engineer | Cross-tenant read/write attempts fail; test suite proves it        |
-| T-10 | Audit log write path for privileged actions                                                          | P1       | T-08                 | Platform          | Actor, action, target, before/after, request id recorded           |
-| T-11 | Sign-in, invitation and password-reset screens on the design system                                  | P2       | T-07                 | Frontend          | SCR-SYS-01/02/03 implemented against `@restaurant-os/ui`           |
-| T-12 | Management shell: navigation, branch/role switcher, empty states                                     | P2       | T-11                 | Frontend          | Shell renders for each role without business data                  |
-| T-13 | Catalogue schema: categories, products, variants, modifiers, price lists                             | P1       | T-02                 | Database engineer | Migrations + seed reference data                                   |
-| T-14 | Catalogue CRUD API with validation and OpenAPI                                                       | P1       | T-13                 | Backend           | Contract tests; OpenAPI regenerated                                |
-| T-15 | Menu composition (menus, menu sections, branch availability, timing)                                 | P1       | T-14                 | Backend           | Branch-specific and time-based resolution tested                   |
-| T-16 | Table registry + QR issue/rotate with signed table tokens                                            | P1       | T-06                 | Backend           | Token cannot be forged or reused for another table                 |
-| T-17 | Guest menu API (public, rate-limited, cached)                                                        | P1       | T-15                 | Backend           | Public endpoint has no tenant leakage; cache invalidation on edit  |
-| T-18 | Guest menu screen (SCR-GST-02) and product sheet (SCR-GST-04)                                        | P1       | T-17, Stitch batch 1 | Frontend          | Renders real catalogue, all four states                            |
-| T-19 | Cart (client state + server validation of prices and availability)                                   | P1       | T-17                 | Frontend/backend  | Server rejects stale price or unavailable item                     |
-| T-20 | Order schema and order lifecycle with status history                                                 | P1       | T-13                 | Database engineer | Snapshot fields present; illegal transitions rejected              |
-| T-21 | Order creation API with idempotency keys                                                             | P1       | T-20                 | Backend           | Duplicate submit produces one order                                |
-| T-22 | Kitchen ticket generation and station routing                                                        | P1       | T-21                 | Backend           | Multi-station orders produce coordinated tickets                   |
-| T-23 | Realtime transport (WebSocket/SSE) with authorisation                                                | P1       | T-22                 | Backend           | Unauthorised subscribe rejected; reconnect resumes                 |
-| T-24 | KDS screen (SCR-KDS-01) with timers and bump                                                         | P1       | T-22, T-23           | Frontend          | Live updates < 1 s; late tickets escalate visually                 |
-| T-25 | Customer order tracking screen (SCR-GST-08)                                                          | P1       | T-21, T-23           | Frontend          | Status vocabulary matches KDS exactly                              |
-| T-26 | Payment provider abstraction + one adapter (sandbox)                                                 | P2       | T-21                 | Payments          | Idempotent capture, webhook verification, failure recovery         |
-| T-27 | Branch dashboard (SCR-BRM-01) on derived reporting queries                                           | P2       | T-21                 | Frontend/backend  | Queries do not scan transactional tables unbounded                 |
-| T-28 | OpenAPI client generation for web apps                                                               | P2       | T-14                 | Frontend          | Types generated from the committed spec in CI                      |
-| T-29 | Playwright e2e: QR → order → kitchen → completed                                                     | P2       | T-21…T-25            | QA                | Runs in CI against seeded data                                     |
-| T-30 | Production deployment baseline (containers, migrations gate, backups, monitoring)                    | P2       | T-01                 | DevOps            | Staging deploy from CI with migration check and rollback drill     |
+| ID   | Task                                                                                                 | Priority | Depends on           | Owner             | Acceptance                                                                                 |
+| ---- | ---------------------------------------------------------------------------------------------------- | -------- | -------------------- | ----------------- | ------------------------------------------------------------------------------------------ |
+| T-01 | Author `SYSTEM_ARCHITECTURE.md` from its brief, ratifying or amending the choices in `TECH_STACK.md` | P0       | —                    | Lead architect    | ✅ [`../SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md) v1.0; ADRs reconciled via 0007 |
+| T-02 | Author `DATABASE_SCHEMA.md` (entity inventory, columns, keys, indexes, RLS)                          | P0       | T-01                 | Database engineer | ✅ [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md) v1.0, 113 tables                       |
+| T-03 | Author `DEVELOPMENT_MASTER_PLAN.md`; reconcile milestones M1–M7 with this tracker                    | P0       | T-01, T-02           | Eng manager       | ✅ [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) v1.0; tracker aligned  |
+| T-04 | Project conventions: module template, repository pattern, service boundaries                         | P1       | T-01                 | Backend architect | One reference module in `apps/api/src/modules/` documented                                 |
+| T-05 | Request context: tenant, branch, user, permissions resolved per request                              | P1       | T-02                 | Backend architect | Middleware + tests for missing/invalid context                                             |
+| T-06 | Migrations for `organizations`, `branches`, `users`, `memberships`                                   | P1       | T-02                 | Database engineer | Replayable, FKs and tenant columns present                                                 |
+| T-07 | Session authentication (password hashing, tokens, refresh, revocation)                               | P1       | T-06                 | Auth workstream   | Sign-in/out/refresh tests; no plaintext secrets                                            |
+| T-08 | RBAC model: roles, permissions, assignment, enforcement helper                                       | P1       | T-06                 | Auth workstream   | Permission matrix tests, including deny-by-default                                         |
+| T-09 | Tenant isolation enforcement (RLS policies + `SET LOCAL` per request)                                | P1       | T-06                 | Database engineer | Cross-tenant read/write attempts fail; test suite proves it                                |
+| T-10 | Audit log write path for privileged actions                                                          | P1       | T-08                 | Platform          | Actor, action, target, before/after, request id recorded                                   |
+| T-11 | Sign-in, invitation and password-reset screens on the design system                                  | P2       | T-07                 | Frontend          | SCR-SYS-01/02/03 implemented against `@restaurant-os/ui`                                   |
+| T-12 | Management shell: navigation, branch/role switcher, empty states                                     | P2       | T-11                 | Frontend          | Shell renders for each role without business data                                          |
+| T-13 | Catalogue schema: categories, products, variants, modifiers, price lists                             | P1       | T-02                 | Database engineer | Migrations + seed reference data                                                           |
+| T-14 | Catalogue CRUD API with validation and OpenAPI                                                       | P1       | T-13                 | Backend           | Contract tests; OpenAPI regenerated                                                        |
+| T-15 | Menu composition (menus, menu sections, branch availability, timing)                                 | P1       | T-14                 | Backend           | Branch-specific and time-based resolution tested                                           |
+| T-16 | Table registry + QR issue/rotate with signed table tokens                                            | P1       | T-06                 | Backend           | Token cannot be forged or reused for another table                                         |
+| T-17 | Guest menu API (public, rate-limited, cached)                                                        | P1       | T-15                 | Backend           | Public endpoint has no tenant leakage; cache invalidation on edit                          |
+| T-18 | Guest menu screen (SCR-GST-02) and product sheet (SCR-GST-04)                                        | P1       | T-17, Stitch batch 1 | Frontend          | Renders real catalogue, all four states                                                    |
+| T-19 | Cart (client state + server validation of prices and availability)                                   | P1       | T-17                 | Frontend/backend  | Server rejects stale price or unavailable item                                             |
+| T-20 | Order schema and order lifecycle with status history                                                 | P1       | T-13                 | Database engineer | Snapshot fields present; illegal transitions rejected                                      |
+| T-21 | Order creation API with idempotency keys                                                             | P1       | T-20                 | Backend           | Duplicate submit produces one order                                                        |
+| T-22 | Kitchen ticket generation and station routing                                                        | P1       | T-21                 | Backend           | Multi-station orders produce coordinated tickets                                           |
+| T-23 | Realtime transport (WebSocket/SSE) with authorisation                                                | P1       | T-22                 | Backend           | Unauthorised subscribe rejected; reconnect resumes                                         |
+| T-24 | KDS screen (SCR-KDS-01) with timers and bump                                                         | P1       | T-22, T-23           | Frontend          | Live updates < 1 s; late tickets escalate visually                                         |
+| T-25 | Customer order tracking screen (SCR-GST-08)                                                          | P1       | T-21, T-23           | Frontend          | Status vocabulary matches KDS exactly                                                      |
+| T-26 | Payment provider abstraction + one adapter (sandbox)                                                 | P2       | T-21                 | Payments          | Idempotent capture, webhook verification, failure recovery                                 |
+| T-27 | Branch dashboard (SCR-BRM-01) on derived reporting queries                                           | P2       | T-21                 | Frontend/backend  | Queries do not scan transactional tables unbounded                                         |
+| T-28 | OpenAPI client generation for web apps                                                               | P2       | T-14                 | Frontend          | Types generated from the committed spec in CI                                              |
+| T-29 | Playwright e2e: QR → order → kitchen → completed                                                     | P2       | T-21…T-25            | QA                | Runs in CI against seeded data                                                             |
+| T-30 | Production deployment baseline (containers, migrations gate, backups, monitoring)                    | P2       | T-01                 | DevOps            | Staging deploy from CI with migration check and rollback drill                             |
 
 **Rules for this backlog**
 

@@ -7,13 +7,16 @@ Source of truth for **ServeMind** — a multi-tenant, multi-branch Restaurant Op
 
 ```
 1. PRD.md                              what we are building and why
+   SYSTEM_ARCHITECTURE.md              how the system is structured
+   DATABASE_SCHEMA.md                  how data is modelled and protected
+   DEVELOPMENT_MASTER_PLAN.md          how it gets built, in which order
 2. engineering/AUDIT.md                where the repository stands, what blocks what
 3. engineering/TECH_STACK.md + adr/    what it is built with, and the alternatives rejected
 4. engineering/DEVELOPMENT_ENVIRONMENT  how to run it
 5. engineering/CODING_STANDARDS         how to write it
 6. engineering/API_CONVENTIONS          how surfaces talk
 7. engineering/LOGGING_AND_ERRORS       how failures behave
-8. engineering/DATABASE_CONVENTIONS     how data is shaped (provisional until the schema exists)
+8. DATABASE_SCHEMA.md                  every table, column, index, policy and ledger
 9. engineering/DESIGN_SYSTEM            how it looks and feels
 10. design/SCREEN_INVENTORY             every screen, by role
 11. planning/IMPLEMENTATION_TRACKER     milestones, workstreams, next tasks
@@ -21,16 +24,18 @@ Source of truth for **ServeMind** — a multi-tenant, multi-branch Restaurant Op
 
 ## Specifications
 
-| File                       | Status                                                                                              | Origin                          |
-| -------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------- |
-| [PRD.md](PRD.md)           | ✅ Authoritative, v1.0                                                                              | Imported from Drive `Resturent` |
-| SYSTEM_ARCHITECTURE.md     | ❌ **Missing** — commission in [SYSTEM_ARCHITECTURE.brief.md](SYSTEM_ARCHITECTURE.brief.md)         | —                               |
-| DATABASE_SCHEMA.md         | ❌ **Missing** — commission in [DATABASE_SCHEMA.brief.md](DATABASE_SCHEMA.brief.md)                 | —                               |
-| DEVELOPMENT_MASTER_PLAN.md | ❌ **Missing** — commission in [DEVELOPMENT_MASTER_PLAN.brief.md](DEVELOPMENT_MASTER_PLAN.brief.md) | —                               |
+| File                                                     | Status                                                                    | Origin                                   |
+| -------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------- |
+| [PRD.md](PRD.md)                                         | ✅ Authoritative, v1.0                                                    | Imported from Drive `Resturent`          |
+| [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md)         | ✅ Authored, v1.0 — modules, boundaries, flows, API, security, AI, events | Derived from PRD + brief                 |
+| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)                 | ✅ Authored, v1.0 — 113 tables, RLS, ledgers, indexing, retention         | Derived from PRD + architecture          |
+| [DEVELOPMENT_MASTER_PLAN.md](DEVELOPMENT_MASTER_PLAN.md) | ✅ Authored, v1.0 — milestones M0–M7 with acceptance criteria             | Derived from PRD + architecture + schema |
 
-The three missing documents are the reason product work is blocked. Foundation work was derived from
-the PRD plus the briefs; every derived decision is recorded in an ADR so it can be ratified or
-replaced once those documents exist. See [engineering/AUDIT.md §4](engineering/AUDIT.md).
+All four specifications are now present and consistent with each other and with the foundation that was
+built from the PRD plus the briefs. Every decision taken before they existed is recorded in an ADR and
+has been reviewed against them ([`adr/README.md`](adr/README.md)). The `.brief.md` files remain as the
+original commissions and are historical. Product work is unblocked: M1 starts with
+[`DEVELOPMENT_MASTER_PLAN.md` §5](DEVELOPMENT_MASTER_PLAN.md).
 
 ## Engineering
 
@@ -43,7 +48,7 @@ replaced once those documents exist. See [engineering/AUDIT.md §4](engineering/
 | [engineering/CODING_STANDARDS.md](engineering/CODING_STANDARDS.md)               | Naming, types, module boundaries, DTOs, commits                            |
 | [engineering/API_CONVENTIONS.md](engineering/API_CONVENTIONS.md)                 | Versioning, verbs, pagination, idempotency, error codes, realtime channels |
 | [engineering/LOGGING_AND_ERRORS.md](engineering/LOGGING_AND_ERRORS.md)           | Log shape and levels, redaction, error taxonomy, client behaviour          |
-| [engineering/DATABASE_CONVENTIONS.md](engineering/DATABASE_CONVENTIONS.md)       | Tenancy, types, indexing, migration rules (provisional)                    |
+| [engineering/DATABASE_CONVENTIONS.md](engineering/DATABASE_CONVENTIONS.md)       | Tenancy, types, indexing, migration rules (elaborates DATABASE_SCHEMA.md)  |
 | [engineering/DESIGN_SYSTEM.md](engineering/DESIGN_SYSTEM.md)                     | Tokens, components, states, accessibility, density                         |
 | [engineering/TESTING_STRATEGY.md](engineering/TESTING_STRATEGY.md)               | Layers, what must be tested, milestone gates                               |
 | [api/openapi.json](api/openapi.json)                                             | Generated API contract (committed; diffed in review)                       |
