@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from 'next';
 
+import { AuthProvider } from '@/lib/auth-provider';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'ServeMind — Management',
   description:
-    'ServeMind management: menus, inventory, employees, finances, multi-branch reporting and AI insights.',
+    'ServeMind management: organizations, branches, team access, inventory, finances and AI insights.',
 };
 
 export const viewport: Viewport = {
@@ -17,7 +18,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-dvh">{children}</body>
+      <body className="min-h-dvh">
+        <AuthProvider>{children}</AuthProvider>
+      </body>
     </html>
   );
 }

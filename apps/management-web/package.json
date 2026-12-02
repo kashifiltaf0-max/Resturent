@@ -10,6 +10,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@restaurant-os/contracts": "workspace:^",
     "@restaurant-os/design-tokens": "workspace:*",
     "@restaurant-os/ui": "workspace:*",
     "next": "16.4.6",

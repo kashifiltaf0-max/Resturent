@@ -10,7 +10,11 @@ const apiInternalUrl = process.env.API_INTERNAL_URL ?? 'http://127.0.0.1:4000';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Workspace packages ship TypeScript sources; Next compiles them as part of the app.
-  transpilePackages: ['@restaurant-os/ui', '@restaurant-os/design-tokens'],
+  transpilePackages: [
+    '@restaurant-os/ui',
+    '@restaurant-os/design-tokens',
+    '@restaurant-os/contracts',
+  ],
   // Hosted previews serve the dev server from a different origin than it binds to.
   allowedDevOrigins: ['*.e2b.app', 'localhost'],
   async rewrites() {
