@@ -35,6 +35,13 @@ const EnvSchema = z.object({
   /** Comma-separated list of allowed browser origins. Empty means "same-origin only" in production. */
   CORS_ORIGINS: z.string().default(''),
 
+  /** Signing key for access tokens. Required in production; a known dev value otherwise. */
+  AUTH_JWT_SECRET: z.string().min(32).optional(),
+  AUTH_ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
+  AUTH_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  /** Public origin of the management app; used to build invitation links. */
+  APP_PUBLIC_URL: z.string().url().default('http://localhost:3001'),
+
   DATABASE_DRIVER: z.enum(['postgres', 'pglite']).optional(),
   DATABASE_URL: z.string().min(1).optional(),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
@@ -56,7 +63,16 @@ export interface AppConfig {
   readonly corsOrigins: string[];
   readonly database: DatabaseConfig;
   readonly isProduction: boolean;
+  readonly auth: {
+    readonly jwtSecret: string;
+    readonly accessTokenTtlSeconds: number;
+    readonly refreshTokenTtlDays: number;
+  };
+  readonly appPublicUrl: string;
 }
+
+/** Local-only default. Production refuses to start on it (see `loadConfig`). */
+const DEVELOPMENT_JWT_SECRET = 'development-only-insecure-signing-key-change-me';
 
 export class ConfigurationError extends Error {
   override readonly name = 'ConfigurationError';
@@ -74,6 +90,15 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   const env = parsed.data;
+  const jwtSecret = env.AUTH_JWT_SECRET ?? DEVELOPMENT_JWT_SECRET;
+
+  // A deploy that inherits the development key would accept forged tokens. Fail at boot instead.
+  if (env.NODE_ENV === 'production' && jwtSecret === DEVELOPMENT_JWT_SECRET) {
+    throw new ConfigurationError(
+      'Invalid environment configuration:\n  - AUTH_JWT_SECRET: must be set to a unique value of at least 32 characters in production.',
+    );
+  }
+
   const corsOrigins = env.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
@@ -89,6 +114,12 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     docsEnabled: env.DOCS_ENABLED,
     corsOrigins,
     isProduction: env.NODE_ENV === 'production',
+    auth: {
+      jwtSecret,
+      accessTokenTtlSeconds: env.AUTH_ACCESS_TOKEN_TTL_SECONDS,
+      refreshTokenTtlDays: env.AUTH_REFRESH_TOKEN_TTL_DAYS,
+    },
+    appPublicUrl: env.APP_PUBLIC_URL.replace(/\/+$/, ''),
     // Driver selection and production guards live in one place: the database package.
     database: loadDatabaseConfig({
       NODE_ENV: env.NODE_ENV,

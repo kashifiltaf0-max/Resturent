@@ -73,7 +73,11 @@ describe('operational endpoints', () => {
     try {
       const response = await app.inject({ method: 'GET', url: '/api/v1/' });
       expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ version: 'v1', modules: [] });
+      // The index lists the modules that are actually mounted, so it cannot drift from reality.
+      expect(response.json().version).toBe('v1');
+      expect(response.json().modules).toEqual(
+        expect.arrayContaining(['auth', 'organizations', 'restaurants', 'branches', 'roles']),
+      );
     } finally {
       await close();
     }

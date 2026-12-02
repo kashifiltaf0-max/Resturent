@@ -1,21 +1,27 @@
 /**
  * Database schema — PostgreSQL, logical schema `app`.
  *
- * Status: FOUNDATION ONLY. No domain tables exist yet.
+ * Every table here is generated from, and must match, `docs/DATABASE_SCHEMA.md`. M1 (platform core)
+ * ships tenancy, identity, access control, audit and the outbox; the remaining domain tables arrive
+ * with the milestones that use them (see `docs/DEVELOPMENT_MASTER_PLAN.md` §5).
  *
- * Domain tables are intentionally absent until `docs/DATABASE_SCHEMA.md` is authored from
- * `docs/DATABASE_SCHEMA.brief.md` and reviewed. Writing tables before that document exists would
- * hard-code an unapproved model into migrations that later have to be rewritten — the exact
- * failure mode the PRD's "one source of truth" principle warns about.
- *
- * Conventions domain tables must follow once they land (docs/engineering/DATABASE_CONVENTIONS.md):
+ * Conventions (docs/engineering/DATABASE_CONVENTIONS.md):
  *  - `organization_id uuid not null` on every tenant-owned table; `branch_id` where branch-scoped.
  *  - surrogate `uuid` primary keys (`gen_random_uuid()`), never sequential ids exposed over HTTP.
  *  - `created_at` / `updated_at` as `timestamptz not null default now()`.
  *  - money as `numeric(14, 4)`; quantities as `numeric(14, 6)`; never floating point.
  *  - soft deletion via `deleted_at timestamptz` on mutable catalogue tables only.
  */
-import { pgSchema } from 'drizzle-orm/pg-core';
+export { appSchema } from './schema-base';
 
-/** Logical schema holding all product tables. `public` stays free for extensions and tooling. */
-export const appSchema = pgSchema('app');
+export { passwordResetTokens, sessions, userProfiles, users } from './identity';
+export { branches, organizationSettings, organizations, restaurants } from './tenancy';
+export {
+  invitations,
+  memberships,
+  permissions,
+  rolePermissions,
+  roles,
+  userRoleAssignments,
+} from './access';
+export { auditLogs, outboxEvents } from './platform';

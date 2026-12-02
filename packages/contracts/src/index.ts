@@ -24,3 +24,4 @@ export {
   type ReadinessResponse,
   type ServiceStatus,
 } from './health';
+export * from './platform';

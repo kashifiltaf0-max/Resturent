@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { PGlite } from '@electric-sql/pglite';
 import { sql } from 'drizzle-orm';
-import { drizzle as drizzlePglite, type PgliteDatabase } from 'drizzle-orm/pglite';
+import { drizzle as drizzlePglite } from 'drizzle-orm/pglite';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
 import { drizzle as drizzlePostgres, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import { migrate as migratePostgres } from 'drizzle-orm/postgres-js/migrator';
@@ -12,7 +12,15 @@ import postgres from 'postgres';
 import { loadDatabaseConfig, type DatabaseConfig, type DatabaseDriver } from './config';
 import * as schema from './schema/index';
 
-export type Database = PostgresJsDatabase<typeof schema> | PgliteDatabase<typeof schema>;
+/**
+ * The application's query surface.
+ *
+ * Both drivers expose the same Drizzle PostgreSQL query API, so a single type is used throughout:
+ * a union of the two concrete classes would make every builder call ambiguous for TypeScript while
+ * adding nothing at runtime. The PGlite handle is cast at construction, which is the only place the
+ * driver difference is visible.
+ */
+export type Database = PostgresJsDatabase<typeof schema>;
 
 export interface DatabaseHandle {
   readonly driver: DatabaseDriver;
@@ -52,7 +60,7 @@ export async function createDatabase(
       db,
       migrate: () => migratePostgres(db, { migrationsFolder }),
       ping: async () => {
-        await db.execute(sql`select 1`);
+        await pgliteDb.execute(sql`select 1`);
       },
       close: async () => {
         await client.end({ timeout: 5 });
@@ -66,14 +74,15 @@ export async function createDatabase(
   }
   const client = config.dataDir === ':memory:' ? new PGlite() : new PGlite(config.dataDir);
   await client.waitReady;
-  const db = drizzlePglite(client, { schema });
+  const pgliteDb = drizzlePglite(client, { schema });
+  const db = pgliteDb as unknown as Database;
 
   return {
     driver: 'pglite',
     db,
-    migrate: () => migratePglite(db, { migrationsFolder }),
+    migrate: () => migratePglite(pgliteDb, { migrationsFolder }),
     ping: async () => {
-      await db.execute(sql`select 1`);
+      await pgliteDb.execute(sql`select 1`);
     },
     close: async () => {
       await client.close();

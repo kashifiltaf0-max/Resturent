@@ -1,4 +1,4 @@
-import { createDatabase, type DatabaseHandle } from '@restaurant-os/database';
+import { createDatabase, runSeeds, type DatabaseHandle } from '@restaurant-os/database';
 import type { FastifyInstance } from 'fastify';
 
 import { buildApp, type BuildAppOptions } from '../src/app';
@@ -25,6 +25,9 @@ export async function createTestDatabase(): Promise<DatabaseHandle> {
     ssl: false,
   });
   await handle.migrate();
+  // Reference data (permissions, system roles) is part of the schema's contract, not test data:
+  // every environment needs it, so tests run the same seeds the database CLI runs.
+  await runSeeds(handle.db);
   return handle;
 }
 

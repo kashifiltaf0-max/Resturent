@@ -1,3 +1,4 @@
+import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { Ajv } from 'ajv';
@@ -6,9 +7,18 @@ import { API_PREFIX } from '@restaurant-os/contracts';
 import type { DatabaseHandle } from '@restaurant-os/database';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
+import { auditRoutes } from './modules/audit/audit.routes';
+import { authRoutes } from './modules/auth/auth.routes';
+import { branchRoutes } from './modules/branches/branches.routes';
 import { healthRoutes } from './modules/health/health.routes';
+import { memberRoutes } from './modules/members/members.routes';
+import { organizationRoutes } from './modules/organizations/organizations.routes';
+import { restaurantRoutes } from './modules/restaurants/restaurants.routes';
+import { roleRoutes } from './modules/roles/roles.routes';
+import { userRoutes } from './modules/users/users.routes';
 import { loadConfig, type AppConfig } from './platform/config/env';
 import { registerDatabase } from './platform/db/plugin';
+import { registerAuthContext } from './platform/http/context';
 import { registerErrorHandler } from './platform/errors/error-handler';
 import { createLogger } from './platform/logging/logger';
 import { registerOpenApi } from './platform/openapi/plugin';
@@ -18,7 +28,9 @@ import { registerOpenApi } from './platform/openapi/plugin';
  * ignores unknown formats and a malformed id reaches the handler.
  */
 function registerJsonSchemaFormats(ajv: Ajv): Ajv {
-  return addFormats(ajv) as Ajv;
+  // `keywords: false` registers only the formats. The `formatMinimum`/`formatMaximum` keywords are
+  // Fastify's own ajv-formats instance to add; registering them twice throws at route build time.
+  return addFormats(ajv, { keywords: false }) as Ajv;
 }
 
 export interface BuildAppOptions {
@@ -62,6 +74,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
 
   registerErrorHandler(app);
 
+  // Modules read configuration from the instance rather than calling `loadConfig` again.
+  app.decorate('config', config);
+
   // Surface the correlation id to clients and proxies; it is the join key with server logs.
   app.addHook('onSend', async (request, reply, payload) => {
     void reply.header('x-request-id', request.id);
@@ -74,6 +89,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     credentials: true,
     exposedHeaders: ['x-request-id'],
   });
+
+  await app.register(cookie, { hook: 'onRequest' });
+  registerAuthContext(app, config);
 
   await registerOpenApi(app, config);
 
@@ -112,10 +130,30 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     }),
   );
 
+  const modules = [
+    'auth',
+    'organizations',
+    'restaurants',
+    'branches',
+    'members',
+    'roles',
+    'users',
+    'audit',
+  ];
+
   await app.register(
     async (versioned) => {
-      // Versioned business routes land here. The plugin is intentionally empty in the foundation
-      // phase — see docs/planning/IMPLEMENTATION_TRACKER.md for what arrives in M1.
+      // M1: platform core. Each module registers its own routes and owns its tables; cross-module
+      // work goes through the service functions exported by the owning module.
+      await versioned.register(authRoutes);
+      await versioned.register(organizationRoutes);
+      await versioned.register(restaurantRoutes);
+      await versioned.register(branchRoutes);
+      await versioned.register(memberRoutes);
+      await versioned.register(roleRoutes);
+      await versioned.register(userRoutes);
+      await versioned.register(auditRoutes);
+
       versioned.get(
         '/',
         {
@@ -134,7 +172,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
             },
           },
         },
-        async () => ({ version: API_PREFIX.replace('/api/', ''), modules: [] }),
+        async () => ({ version: API_PREFIX.replace('/api/', ''), modules }),
       );
     },
     { prefix: API_PREFIX },

@@ -13,6 +13,7 @@
     "openapi:export": "tsx scripts/export-openapi.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "11",
     "@fastify/cors": "11.4.3",
     "@fastify/swagger": "9.9.5",
     "@fastify/swagger-ui": "6.1.5",
@@ -23,7 +24,9 @@
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "dotenv": "18.0.10",
+    "drizzle-orm": "0.45.4",
     "fastify": "5.12.8",
+    "jose": "6",
     "pino": "10.4.0",
     "zod": "4.6.7"
   },

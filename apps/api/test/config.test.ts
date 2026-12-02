@@ -33,16 +33,32 @@ describe('environment configuration', () => {
     }
   });
 
+  const productionSecret = 'a-very-long-production-signing-key-32+chars';
+
   it('refuses to boot in production without a PostgreSQL connection string', () => {
-    expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL/);
+    expect(() => loadConfig({ NODE_ENV: 'production', AUTH_JWT_SECRET: productionSecret })).toThrow(
+      /DATABASE_URL/,
+    );
   });
 
-  it('accepts a PostgreSQL URL in production', () => {
+  it('refuses to boot in production with the development signing key', () => {
+    // A deploy that inherits the dev key would accept forged access tokens.
+    expect(() =>
+      loadConfig({
+        NODE_ENV: 'production',
+        DATABASE_URL: 'postgres://user:pass@db.internal:5432/restaurant',
+      }),
+    ).toThrow(/AUTH_JWT_SECRET/);
+  });
+
+  it('accepts a PostgreSQL URL and a signing key in production', () => {
     const config = loadConfig({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgres://user:pass@db.internal:5432/restaurant',
+      AUTH_JWT_SECRET: productionSecret,
     });
     expect(config.database.driver).toBe('postgres');
     expect(config.isProduction).toBe(true);
+    expect(config.auth.accessTokenTtlSeconds).toBe(900);
   });
 });

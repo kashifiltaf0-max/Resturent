@@ -1,6 +1,8 @@
 import type { DatabaseHandle } from '@restaurant-os/database';
 import type { FastifyInstance } from 'fastify';
 
+import type { AppConfig } from '../config/env';
+
 declare module 'fastify' {
   interface FastifyInstance {
     /**
@@ -9,6 +11,8 @@ declare module 'fastify' {
      * readiness reports the dependency as down.
      */
     database: DatabaseHandle | null;
+    /** Frozen configuration resolved once at boot. */
+    config: AppConfig;
   }
 }
 
