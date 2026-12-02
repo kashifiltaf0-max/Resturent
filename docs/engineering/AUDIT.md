@@ -110,7 +110,7 @@ from those documents, and inventing them would have produced migrations destined
 | Document                                                         | Version | Content                                                                                                                                    |
 | ---------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | [`../SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md)         | v1.0    | 29 modules, boundary rules, 10 end-to-end flows, API architecture, tenancy/security, AI design, event envelope, offline matrix, deployment |
-| [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md)                 | v1.1    | 114 tables at column level, ER diagrams, ledgers and snapshots, indexing, RLS, transaction boundaries, retention                           |
+| [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md)                 | v1.2    | 114-table target (36 implemented), ER diagrams, ledgers and snapshots, indexing, RLS, transaction boundaries, retention                    |
 | [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) | v1.0    | 21 workstreams, M0–M7 with deliverables and acceptance criteria, quality gates, risks, change control                                      |
 
 **Impact:** the foundation migration remains intentionally empty of product tables — still correct,
@@ -188,9 +188,10 @@ Every claim below was executed in this workspace, not assumed.
 4. Open `/docs` for the API reference, `/design` for the design system.
 5. `pnpm check` — formatting, lint, types and tests in one command.
 
-At M0 that was the whole product. After M1 the management app also offers the platform foundation
-(authentication, organizations, restaurants, branches, team, roles, account settings) against a real
-API; the catalogue and everything downstream are still absent and are not dressed up as present.
+At M0 that was the whole product. After M2 the management app also offers restaurant setup, branch
+settings and hours, floor and QR management, categories, products with variants and modifiers, pricing
+and tax, and a menu builder with publishing and preview — all against a real API. Ordering, kitchen and
+payments are still absent and are not dressed up as present.
 
 ---
 
@@ -233,6 +234,59 @@ Everything in this section was executed against the running stack (API on `:4000
 
 **Deliberate gaps**
 
-- M1-08 (catalogue) is not part of this increment; the tracker keeps M1 as _in progress_ because of it.
 - Google Stitch could not be driven in this environment, so the eleven screens were built by hand on
   the shared design system. No Stitch output is claimed.
+
+---
+
+## 8. M2 verification — restaurant setup, menu and catalogue
+
+Executed against the running stack (API on `:4000` over the embedded PGlite database, management app on
+`:3001` proxying `/api/v1`).
+
+**Automated**
+
+| Check                           | Command                                 | Result                                                         |
+| ------------------------------- | --------------------------------------- | -------------------------------------------------------------- |
+| Full gate                       | `pnpm check`                            | format, lint, 7 typechecks, **81 tests** — all green           |
+| Build                           | `pnpm build`                            | API bundle + 2 Next builds, **34 management routes**           |
+| API suite                       | `pnpm --filter @restaurant-os/api test` | 11 files, **65 tests**                                         |
+| Menu publishing and pricing     | `apps/api/test/menu.test.ts`            | 17 tests: publish rules, snapshots, QR, pricing, price history |
+| Seed permission matrix          | `packages/database/test/seeds.test.ts`  | owner 32 · administrator 29 · manager 21 · staff 8, idempotent |
+| Tenant isolation, all M2 tables | `apps/api/test/rls.test.ts`             | 19 M2 tables; foreign write → `42501`                          |
+| Append-only grants              | `apps/api/test/rls.test.ts`             | `role_table_grants` shows no UPDATE/DELETE on the four tables  |
+| OpenAPI                         | `pnpm api:openapi`                      | **71 documented paths**                                        |
+
+**Live end-to-end run (45 checks, all passing)**
+
+| Scenario                                               | Expected                                                  | Observed    |
+| ------------------------------------------------------ | --------------------------------------------------------- | ----------- |
+| Register → organization → switch → restaurant          | session bound to the org, `201`s                          | as expected |
+| Restaurant profile patch (description, phone, address) | `200`, values persisted                                   | `200`       |
+| Branch settings: 10% service charge, taxable           | `0.100000` stored at 6 decimals                           | `0.100000`  |
+| Branch timezone set to `Asia/Karachi`                  | settings **and** hours agree on the zone                  | agreed      |
+| Seven days of operating hours                          | 7 rows round-trip, `open now` computed                    | 7 rows      |
+| Seating area, table, floor plan                        | table carries its area name                               | carried     |
+| QR issue                                               | inline SVG + URL `…/t/<token>`                            | both        |
+| Category, modifier group, +2.5000 modifier             | signed delta preserved                                    | preserved   |
+| Product at 10.5000 with variant and modifier group     | `201`, detail returns both                                | both        |
+| Menu, section, item, branch menu assignment            | `200`s, `draft` status                                    | as expected |
+| Price preview, 2 × 10.5000                             | subtotal 21.0000 · SC 2.1000 · VAT 3.6960 · total 26.7960 | exact       |
+| Publish                                                | version 1, 1 item                                         | v1          |
+| Publish an empty menu                                  | refused with a reason                                     | refused     |
+| Raise the price to 12.0000                             | `200`, history row appended                               | appended    |
+| Re-read published version 1                            | still 10.5000                                             | 10.5000     |
+| Re-publish                                             | version 2, not an edit of version 1                       | v2          |
+| Guest scan (no session)                                | right restaurant, branch and table                        | exact       |
+| Guest menu                                             | published 12.0000, variants + modifiers                   | exact       |
+| Re-issue the QR code                                   | new token works, old token → `404`                        | `404`       |
+| PNG upload                                             | `201`, served with `nosniff`                              | both        |
+| Attach image via `PATCH /products/:id {imageAssetId}`  | `200` with `imageUrl`                                     | `200`       |
+| Upload an HTML file labelled `image/png`               | rejected on content                                       | `422`       |
+
+**Deliberate gaps**
+
+- No dining sessions, cart, orders, kitchen or payments — those are M2b and are not faked in the UI.
+- The guest app is untouched: a scan is served by the public JSON API, and the guest screen lands with M2b.
+- Promotions, scheduled publishing and floor-plan geometry are still target-only in the schema document.
+- Assets are served from local disk; object storage arrives with the deployment milestone.

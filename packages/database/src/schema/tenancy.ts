@@ -71,6 +71,12 @@ export const restaurants = appSchema.table(
     slug: text('slug').notNull(),
     cuisine: text('cuisine'),
     description: text('description'),
+    /** Guest-facing contact details, shown on the digital menu. */
+    phone: text('phone'),
+    email: text('email'),
+    websiteUrl: text('website_url'),
+    logoAssetId: uuid('logo_asset_id'),
+    coverAssetId: uuid('cover_asset_id'),
     status: text('status').notNull().default('active'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

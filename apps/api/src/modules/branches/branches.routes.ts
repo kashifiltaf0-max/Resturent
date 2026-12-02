@@ -5,7 +5,7 @@ import {
   ErrorEnvelope,
   UpdateBranchRequestSchema,
 } from '@restaurant-os/contracts';
-import { branches, restaurants } from '@restaurant-os/database';
+import { branches, organizations, restaurants } from '@restaurant-os/database';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 
@@ -159,6 +159,14 @@ export async function branchRoutes(app: FastifyInstance): Promise<void> {
         throw AppError.conflict('A branch with this code already exists in the organization.');
       }
 
+      // A branch without an explicit zone inherits the tenant's, not UTC: hours are evaluated in this
+      // zone, and a WIAL restaurant in Islamabad open "11:00–23:30" must not mean UTC.
+      const [organization] = await app
+        .database!.db.select({ defaultTimezone: organizations.defaultTimezone })
+        .from(organizations)
+        .where(eq(organizations.id, organizationId))
+        .limit(1);
+
       const [created] = await app
         .database!.db.insert(branches)
         .values({
@@ -170,7 +178,7 @@ export async function branchRoutes(app: FastifyInstance): Promise<void> {
           addressLine2: body.addressLine2 ?? null,
           city: body.city ?? null,
           countryCode: body.countryCode?.toUpperCase() ?? null,
-          timezone: body.timezone ?? 'UTC',
+          timezone: body.timezone ?? organization?.defaultTimezone ?? 'UTC',
           phone: body.phone ?? null,
         })
         .returning();

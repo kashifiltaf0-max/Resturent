@@ -18,6 +18,10 @@ implemented until its milestone is current.
 **Column meanings** — `Stitch batch` = when a screen enters design generation; `M` = milestone that
 implements it. Screens marked `—` are later or depend on the schema document.
 
+`M2` in the tables below means the **customer ordering loop**, which the plan tracks as **M2b** after
+the 2026-12-01 re-scope (restaurant setup and catalogue management shipped first, as M2). The screens
+that M2 did ship are listed in §"Prompt-2 restaurant and catalogue screens — built (M2)".
+
 ---
 
 ## Guest (no account required)
@@ -175,6 +179,35 @@ Route deviations from the tables above are deliberate and permanent: the accepte
 `/accept-invitation?token=` (a query parameter survives an email client that rewrites paths less
 reliably than it rewrites query strings), and authenticated screens live under the `/app/*` segment so
 a single layout can enforce the session guard.
+
+---
+
+## Prompt-2 restaurant and catalogue screens — built (M2)
+
+Thirteen screens, all in `apps/management-web` under `/app/*`, all calling the real API. Each one has a
+loading, empty and error state, and every mutating control is hidden when the role lacks the permission
+_and_ rejected server-side when it is called anyway.
+
+| #   | Screen                    | Route                                          | Screen id            | Notes                                                                                            |
+| --- | ------------------------- | ---------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------ |
+| 1   | Restaurant overview       | `/app/restaurant`                              | SCR-ORG-04           | Counts of categories, products, menus, tables; the entry point to every setup surface            |
+| 2   | Restaurant profile editor | `/app/restaurant/profile`                      | SCR-ORG-04           | Cuisine, description, contact, address, timezone; logo and cover upload                          |
+| 3   | Branch settings           | `/app/branches/[branchId]/settings`            | SCR-BRM-07           | Channels, service charge + taxability, default menu, QR ordering, receipt footer                 |
+| 4   | Operating hours           | `/app/branches/[branchId]/hours`               | SCR-BRM-07           | Seven days in the branch timezone; "open now" badge                                              |
+| 5   | Floor and tables          | `/app/branches/[branchId]/floor`               | SCR-BRM-04           | Seating areas, tables with seats and live status, move a table between areas                     |
+| 6   | Menu dashboard            | `/app/restaurant/menus`                        | SCR-BRM-03           | Drafts vs published, item counts, publish from the list                                          |
+| 7   | Menu builder              | `/app/restaurant/menus/[menuId]`               | SCR-BRM-03           | Ordered sections, add products, per-item price override and visibility, publish                  |
+| 8   | Menu preview              | `/app/restaurant/menus/[menuId]/preview`       | SCR-BRM-03           | Renders the **published snapshot** for a chosen version — not the draft                          |
+| 9   | Category management       | `/app/restaurant/categories`                   | SCR-ORG-04           | Inline rename, archive, ordering                                                                 |
+| 10  | Product listing           | `/app/restaurant/products`                     | SCR-ORG-04           | Search, category filter, availability, price, price history per product                          |
+| 11  | Create / edit product     | `/app/restaurant/products/new`, `/[productId]` | SCR-ORG-04           | Base price, variants, modifier groups, image upload                                              |
+| 12  | Modifier management       | `/app/restaurant/modifiers`                    | SCR-ORG-04           | Groups with min/max/required plus their options and signed price deltas                          |
+| 13  | Pricing and tax           | `/app/restaurant/pricing`                      | SCR-ORG-05 (partial) | Tax rates with one default per organization, inclusive/exclusive; the server owns the arithmetic |
+| 13b | QR code management        | `/app/branches/[branchId]/qr-codes`            | SCR-BRM-04           | Generate per table (token shown once), download SVG, revoke; lists tables still without a code   |
+
+Two screens in the inventory are intentionally **not** built yet: SCR-BRM-03's "86" availability board
+(the toggle exists on the product, the shift-level board belongs with M2b) and SCR-ORG-05's scheduled
+prices and bundles.
 
 ---
 

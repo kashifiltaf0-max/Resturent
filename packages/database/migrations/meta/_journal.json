@@ -22,6 +22,27 @@
       "when": 1796223240000,
       "tag": "0002_auth_lookup_functions",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796224931077,
+      "tag": "0003_catalog_menus_and_floor",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796224990000,
+      "tag": "0004_public_menu_lookups",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796224995995,
+      "tag": "0005_restaurant_profile",
+      "breakpoints": true
     }
   ]
 }

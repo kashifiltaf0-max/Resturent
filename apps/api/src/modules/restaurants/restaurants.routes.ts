@@ -2,7 +2,9 @@ import {
   CreateRestaurantRequestSchema,
   ErrorEnvelope,
   RestaurantListResponseSchema,
+  RestaurantProfileSchema,
   RestaurantSchema,
+  UpdateRestaurantProfileRequestSchema,
   UpdateRestaurantRequestSchema,
 } from '@restaurant-os/contracts';
 import { branches, restaurants } from '@restaurant-os/database';
@@ -11,6 +13,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { recordAudit, requestOrigin } from '../../platform/audit/record';
 import { AppError } from '../../platform/errors/app-error';
+import { requireOrganization } from '../../platform/http/context';
 import { assertTenant } from '../../platform/http/tenant-guard';
 import { slugify } from '../auth/auth.service';
 
@@ -237,6 +240,136 @@ export async function restaurantRoutes(app: FastifyInstance): Promise<void> {
       return serializeRestaurant({ ...updated, branchCount: 0 });
     },
   );
+
+  /* ------------------------------------------------------------------------------------------
+   * Restaurant profile (M2)
+   *
+   * Not the same thing as `PATCH /restaurants/:id`: that one is the tenant-facing record (name, slug,
+   * status). This is the guest-facing identity — cuisine, contact details, logo, cover — and it is what
+   * the digital menu renders.
+   * ---------------------------------------------------------------------------------------- */
+
+  app.get(
+    '/restaurants/:restaurantId/profile',
+    {
+      preHandler: [app.authenticate, app.authorize('restaurant.read')],
+      schema: {
+        tags: ['Restaurants'],
+        summary: 'Restaurant profile',
+        params: restaurantParams,
+        response: { 200: RestaurantProfileSchema, ...errors },
+      },
+    },
+    async (request) => {
+      const { restaurantId } = request.params as { restaurantId: string };
+      const [row] = await app
+        .database!.db.select()
+        .from(restaurants)
+        .where(and(eq(restaurants.id, restaurantId), isNull(restaurants.deletedAt)))
+        .limit(1);
+      if (!row || row.organizationId !== requireOrganization(request.auth)) {
+        throw AppError.notFound('The requested restaurant was not found.');
+      }
+
+      const [{ value } = { value: 0 }] = await app
+        .database!.db.select({ value: count(branches.id) })
+        .from(branches)
+        .where(and(eq(branches.restaurantId, restaurantId), isNull(branches.deletedAt)));
+
+      return serializeProfile(row, Number(value));
+    },
+  );
+
+  app.patch(
+    '/restaurants/:restaurantId/profile',
+    {
+      preHandler: [app.authenticate, app.authorize('restaurant.update')],
+      schema: {
+        tags: ['Restaurants'],
+        summary: 'Update the guest-facing profile',
+        params: restaurantParams,
+        body: UpdateRestaurantProfileRequestSchema,
+        response: { 200: RestaurantProfileSchema, ...errors },
+      },
+    },
+    async (request) => {
+      const { restaurantId } = request.params as { restaurantId: string };
+      const body = request.body as {
+        name?: string;
+        cuisine?: string | null;
+        description?: string | null;
+        phone?: string | null;
+        email?: string | null;
+        websiteUrl?: string | null;
+        logoAssetId?: string | null;
+        coverAssetId?: string | null;
+      };
+
+      const [before] = await app
+        .database!.db.select()
+        .from(restaurants)
+        .where(and(eq(restaurants.id, restaurantId), isNull(restaurants.deletedAt)))
+        .limit(1);
+      if (!before || before.organizationId !== requireOrganization(request.auth)) {
+        throw AppError.notFound('The requested restaurant was not found.');
+      }
+
+      const [updated] = await app
+        .database!.db.update(restaurants)
+        .set({
+          ...(body.name !== undefined ? { name: body.name.trim() } : {}),
+          ...(body.cuisine !== undefined ? { cuisine: body.cuisine } : {}),
+          ...(body.description !== undefined ? { description: body.description } : {}),
+          ...(body.phone !== undefined ? { phone: body.phone } : {}),
+          ...(body.email !== undefined ? { email: body.email } : {}),
+          ...(body.websiteUrl !== undefined ? { websiteUrl: body.websiteUrl } : {}),
+          ...(body.logoAssetId !== undefined ? { logoAssetId: body.logoAssetId } : {}),
+          ...(body.coverAssetId !== undefined ? { coverAssetId: body.coverAssetId } : {}),
+        })
+        .where(eq(restaurants.id, restaurantId))
+        .returning();
+
+      await recordAudit(app.database!.db, {
+        organizationId: before.organizationId,
+        actorId: request.auth!.userId,
+        action: 'restaurant.profile_updated',
+        targetType: 'restaurant',
+        targetId: restaurantId,
+        before: { name: before.name, cuisine: before.cuisine },
+        after: { name: updated!.name, cuisine: updated!.cuisine },
+        ...requestOrigin(request),
+      });
+
+      const [{ value } = { value: 0 }] = await app
+        .database!.db.select({ value: count(branches.id) })
+        .from(branches)
+        .where(and(eq(branches.restaurantId, restaurantId), isNull(branches.deletedAt)));
+
+      return serializeProfile(updated!, Number(value));
+    },
+  );
+}
+
+type RestaurantProfileRow = typeof restaurants.$inferSelect;
+
+function serializeProfile(row: RestaurantProfileRow, branchCount: number) {
+  return {
+    id: row.id,
+    organizationId: row.organizationId,
+    name: row.name,
+    slug: row.slug,
+    cuisine: row.cuisine,
+    description: row.description,
+    phone: row.phone,
+    email: row.email,
+    websiteUrl: row.websiteUrl,
+    logoUrl: row.logoAssetId ? `/api/v1/assets/${row.logoAssetId}` : null,
+    coverUrl: row.coverAssetId ? `/api/v1/assets/${row.coverAssetId}` : null,
+    status: row.status,
+    branchCount,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
 }
 
 type RestaurantRow = typeof restaurants.$inferSelect;

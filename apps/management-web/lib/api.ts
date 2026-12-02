@@ -49,7 +49,7 @@ export function setUnauthenticatedHandler(handler: (() => void) | null): void {
 }
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
   /** Internal: prevents a refresh loop when the refresh call itself fails. */
   retryOnUnauthorised?: boolean;
@@ -119,7 +119,37 @@ export const api = {
   get: <T>(path: string) => apiRequest<T>(path),
   post: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'POST', body }),
   patch: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'PATCH', body }),
+  put: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'PUT', body }),
   delete: <T>(path: string) => apiRequest<T>(path, { method: 'DELETE' }),
+  /**
+   * Sends an image as a raw body, which is the shape the asset endpoint expects. The browser sets
+   * `Content-Type` from the file, and the API re-checks the magic bytes regardless.
+   */
+  upload: <T>(file: File, kind: 'product_image' | 'logo' | 'cover') =>
+    imageRequest<T>(`/assets?kind=${kind}`, file),
 };
+
+async function imageRequest<T>(path: string, file: File): Promise<T> {
+  const send = () =>
+    fetch(`/api/v1${path}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'content-type': file.type || 'application/octet-stream',
+        ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: file,
+    });
+
+  let response = await send();
+  if (response.status === 401) {
+    if (await refreshOnce()) response = await send();
+  }
+  const text = await response.text();
+  const parsed = text.length > 0 ? (JSON.parse(text) as unknown) : null;
+  if (!response.ok)
+    throw new ApiError(response.status, parsed as ApiErrorBody | null, response.statusText);
+  return parsed as T;
+}
 
 export { refreshOnce };

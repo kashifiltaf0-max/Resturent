@@ -41,6 +41,8 @@ const EnvSchema = z.object({
   AUTH_REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   /** Public origin of the management app; used to build invitation links. */
   APP_PUBLIC_URL: z.string().url().default('http://localhost:3001'),
+  /** Where uploaded images live. Content-addressed, never a user-supplied path. */
+  UPLOAD_DIR: z.string().min(1).default('.data/uploads'),
 
   DATABASE_DRIVER: z.enum(['postgres', 'pglite']).optional(),
   DATABASE_URL: z.string().min(1).optional(),
@@ -69,6 +71,7 @@ export interface AppConfig {
     readonly refreshTokenTtlDays: number;
   };
   readonly appPublicUrl: string;
+  readonly uploadsDir: string;
 }
 
 /** Local-only default. Production refuses to start on it (see `loadConfig`). */
@@ -120,6 +123,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       refreshTokenTtlDays: env.AUTH_REFRESH_TOKEN_TTL_DAYS,
     },
     appPublicUrl: env.APP_PUBLIC_URL.replace(/\/+$/, ''),
+    uploadsDir: env.UPLOAD_DIR,
     // Driver selection and production guards live in one place: the database package.
     database: loadDatabaseConfig({
       NODE_ENV: env.NODE_ENV,

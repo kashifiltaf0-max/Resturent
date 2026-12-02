@@ -80,25 +80,27 @@ ships a partial slice into production without its tests.
 
 ## 4. Milestone overview
 
-| ID  | Milestone                 | State                              | Theme                                                   | Exit gate (short)                                                       |
-| --- | ------------------------- | ---------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- |
-| M0  | Engineering foundation    | ✅ **Complete** (commit `7100e78`) | Tooling, DB connectivity, API/health, design tokens, CI | All quality gates green; readiness probe live                           |
-| M1  | Platform core             | ⏭ **Ready to start**               | Tenancy, identity, RBAC, branches, catalogue read model | A user of one tenant cannot read another tenant's data, proven by tests |
-| M2  | Customer ordering loop    | ⏸ Next after M1                    | QR → menu → cart → order → kitchen → status             | A guest places an order from a QR and sees it progress to _served_      |
-| M3  | Payments and operations   | ⏸ Deferred                         | Payments, refunds, POS, tables, staff                   | Money in, money out, shift closes to zero variance                      |
-| M4  | Inventory and procurement | ⏸ Deferred                         | Ingredients, recipes, ledger, purchasing, wastage       | Selling a dish deducts the correct stock at the correct cost            |
-| M5  | Business intelligence     | ⏸ Deferred                         | Financial analytics, customers, reviews, campaigns      | Owner dashboard matches independently computed numbers                  |
-| M6  | AI intelligence           | ⏸ Deferred                         | Tool registry, grounded Q&A, recommendations, approvals | Every AI figure traces to a tool call; no write without approval        |
-| M7  | Production readiness      | ⏸ Deferred                         | Hardening, load, DR, offline, pilot                     | Restore drill, load test and security review pass; pilot branch live    |
+| ID  | Milestone                 | State                              | Theme                                                                | Exit gate (short)                                                                                 |
+| --- | ------------------------- | ---------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| M0  | Engineering foundation    | ✅ **Complete** (commit `7100e78`) | Tooling, DB connectivity, API/health, design tokens, CI              | All quality gates green; readiness probe live                                                     |
+| M1  | Platform core             | ✅ **Complete** (commit `96b3497`) | Tenancy, identity, RBAC, branches, catalogue read model              | A user of one tenant cannot read another tenant's data, proven by tests                           |
+| M2  | Restaurant & catalogue    | ✅ **Complete** (this milestone)   | Profiles, hours, tables, QR, categories, products, menus, publishing | A manager configures a restaurant, builds a menu and publishes it; a scan opens that table's menu |
+| M2b | Customer ordering loop    | ⏭ Next after M2                    | QR → menu → cart → order → kitchen → status                          | A guest places an order from a QR and sees it progress to _served_                                |
+| M3  | Payments and operations   | ⏸ Deferred                         | Payments, refunds, POS, tables, staff                                | Money in, money out, shift closes to zero variance                                                |
+| M4  | Inventory and procurement | ⏸ Deferred                         | Ingredients, recipes, ledger, purchasing, wastage                    | Selling a dish deducts the correct stock at the correct cost                                      |
+| M5  | Business intelligence     | ⏸ Deferred                         | Financial analytics, customers, reviews, campaigns                   | Owner dashboard matches independently computed numbers                                            |
+| M6  | AI intelligence           | ⏸ Deferred                         | Tool registry, grounded Q&A, recommendations, approvals              | Every AI figure traces to a tool call; no write without approval                                  |
+| M7  | Production readiness      | ⏸ Deferred                         | Hardening, load, DR, offline, pilot                                  | Restore drill, load test and security review pass; pilot branch live                              |
 
 **Dependency graph**
 
 ```mermaid
 graph LR
-  M0[M0 Foundation ✅] --> M1[M1 Platform core]
-  M1 --> M2[M2 Ordering loop]
-  M2 --> M3[M3 Payments & operations]
-  M2 --> M4[M4 Inventory & procurement]
+  M0[M0 Foundation ✅] --> M1[M1 Platform core ✅]
+  M1 --> M2[M2 Restaurant & catalogue ✅]
+  M2 --> M2b[M2b Ordering loop]
+  M2b --> M3[M3 Payments & operations]
+  M2b --> M4[M4 Inventory & procurement]
   M3 --> M5[M5 Business intelligence]
   M4 --> M5
   M5 --> M6[M6 AI intelligence]
@@ -107,7 +109,7 @@ graph LR
   M6 --> M7
 ```
 
-M3 and M4 can run in parallel once M2 exits; M5 needs both because profitability requires payments and
+M3 and M4 can run in parallel once M2b exits; M5 needs both because profitability requires payments and
 costs. M6 requires M5 because the AI's authoritative answers read the financial summaries.
 
 ---
@@ -138,7 +140,7 @@ costs. M6 requires M5 because the AI's authoritative answers read the financial 
 
 ---
 
-### M1 — Platform core ⏭
+### M1 — Platform core ✅
 
 **Objective:** the tenant, identity and access model that every later feature depends on, plus a
 read-only catalogue so the first real UI has real data.
@@ -193,15 +195,80 @@ routes with no drift; management app has no mock data; `pnpm check` green; migra
 
 ---
 
-### M2 — Customer ordering loop ⏸
+### M2 — Restaurant setup, menu and catalogue ✅
+
+**Amendment (accepted).** The plan originally called M2 the customer ordering loop. The ordering loop
+needs menus that can be published, tables that exist and prices that are validated server-side, so
+restaurant setup and catalogue management were separated out and delivered as M2. **This is why the
+ordering loop appears below as M2b rather than M3:** renumbering M3–M7 would have invalidated every
+forward reference in this plan, the schema document and the tracker, and the milestone order is what
+matters, not the labels. Recorded under §12 change control.
+
+**Objective:** an authorized restaurant manager can configure a restaurant, build a menu, assign
+tables and publish a working digital menu that a QR code resolves to.
+
+**Scope in (delivered)**
+
+- Restaurant profile: cuisine, description, contact details, address, timezone, currency, logo and
+  cover image (`0005_restaurant_profile`).
+- Branch-specific settings — order channels, service-charge rate and taxability, default menu, QR
+  ordering, receipt footer — and seven-day operating hours evaluated in the branch timezone.
+- Seating areas, dining tables and QR codes: opaque token per table, one active code per table, issuing
+  a new code revokes the old one, resolution to the correct restaurant/branch/table.
+- Categories, products with variants, modifier groups and modifier options, prices, tax rates.
+- Menus with ordered sections and per-menu item visibility and price overrides; branch differences only
+  through `branch_product_overrides` and `branch_settings.menu_id`.
+- Publishing and versioning: an immutable snapshot per published version, plus a full price history for
+  every product whose price changes.
+- Server-side pricing preview (`POST /menus/:id/price-preview`) proving subtotal, service charge and
+  tax arithmetic before anything is written.
+- Secure asset handling: magic-byte-sniffed image upload, content-addressed storage, 5 MB cap,
+  `nosniff` + sandboxed CSP on retrieval.
+- Guest surface: `GET /public/tables/:token` and `GET /public/tables/:token/menu` — the only endpoints
+  reachable without a session, both answering from the published snapshot.
+- Management app: the thirteen Prompt-2 screens.
+
+**Scope out:** cart, orders, kitchen, payments, POS, inventory, promotions, scheduled/paused menus,
+floor-plan geometry.
+
+| Deliverable                          | Acceptance criteria                                                                                                                                                 |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M2-01 Restaurant profile             | Profile edits persist; logo/cover uploads reject non-images by content, not by filename; every field is returned on reload                                          |
+| M2-02 Branch settings & hours        | Service charge rate is stored at 6-decimal precision; disabling `serviceChargeTaxable` removes the charge from the taxable base; hours round-trip all 7 days        |
+| M2-03 Floor, tables & QR             | Table `code` is unique per branch; a QR resolves to the right restaurant, branch and table; re-issuing revokes the previous token (old token → 404)                 |
+| M2-04 Catalogue                      | Category/product/variant/modifier CRUD validated server-side; a product in another tenant's scope answers `404`, not `403`                                          |
+| M2-05 Pricing                        | Variant price replaces the base price, modifier deltas add per unit, the branch→restaurant→organization tax default resolves in that order; proven by test          |
+| M2-06 Menu composition               | Sections orderable; per-menu visibility and price override win over the catalogue; branch overrides affect exactly one branch                                       |
+| M2-07 Publishing                     | Empty menus, sections with no visible items and items without a price are refused with the reason named; a published snapshot never changes when the catalogue does |
+| M2-08 Price history                  | Every price change appends to `product_price_history`; both history tables are `select`/`insert` only for the app role                                              |
+| M2-09 Guest menu                     | `GET /public/tables/:token/menu` returns only published data, no session required, no tenant leakage; unknown/revoked token → `404`                                 |
+| M2-10 Management UI                  | Thirteen screens against the real API with loading, empty and error states; unauthorized controls hidden _and_ rejected server-side                                 |
+| M2-11 Isolation & append-only suites | Every M2 table is in the tenant-isolation suite; `information_schema.role_table_grants` proves the four append-only tables cannot be updated or deleted             |
+| M2-12 Tests                          | Publishing and pricing are covered by automated tests (15 cases); `pnpm check` and `pnpm build` green                                                               |
+
+**Dependencies:** M1 complete; `DATABASE_SCHEMA.md` §C.0.2, §C.6, §C.7, §C.9; ADR-0008.
+
+**Risks:** the published-snapshot model means guests can be served stale prices until the next publish
+(accepted: correctness over recency, and publishing is one click); per-menu overrides plus branch
+overrides are two mechanisms for the same intent (bounded: an override is branch-local, an item price
+is menu-local, and both are visible in the UI).
+
+**Exit criteria (met):** `packages/database` 8/8, `packages/contracts` 4/4, `apps/api` 65/65 across 11
+files, `docs/api/openapi.json` at 71 paths, `pnpm check` and `pnpm build` green.
+
+---
+
+### M2b — Customer ordering loop ⏸
 
 **Objective:** the first complete revenue path — a guest scans a table QR, orders, and the kitchen
-executes it.
+executes it. Everything it needs to read is already published by M2.
 
 **Scope in**
 
-- Tables, QR codes, dining sessions (open/billed/closed, one open session per table).
-- Menus, menu composition, per-branch availability ("86"), service hours.
+- Dining sessions over the tables and QR codes M2 already issues (open/billed/closed, one open session
+  per table), plus table-status transitions.
+- Availability: service-hours gating on top of the published menu, and "86-ing" an item for the rest
+  of service. Menu composition, per-branch overrides and publishing are **already done in M2**.
 - Cart with server-resolved prices; order creation with snapshots, idempotency, status machine
   (`placed → confirmed → preparing → ready → served`, plus `cancelled`).
 - Kitchen stations, ticket routing by station, KDS board with timers and bump actions.
@@ -212,26 +279,26 @@ executes it.
 
 **Scope out:** online payment (pay-at-counter only), POS order entry, refunds, inventory deduction, reviews.
 
-| Deliverable               | Acceptance criteria                                                                                                                                                   |
-| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M2-01 Tables & QR         | QR token is opaque and signed; rotating it invalidates the old code only; scanning an inactive code returns a clear guest-facing error                                |
-| M2-02 Dining sessions     | Second scan of the same table joins the open session; a table cannot have two open sessions (DB constraint proven by test); closing a session is idempotent           |
-| M2-03 Menu & availability | Guest menu reflects only published menus in service hours; marking an item unavailable hides it immediately on next fetch; branch A's changes never affect branch B   |
-| M2-04 Cart                | Client-supplied prices are ignored; editing quantity recomputes totals server-side; abandoned carts expire and do not block ordering                                  |
-| M2-05 Order creation      | Same idempotency key twice produces one order and one set of events; totals equal the sum of persisted line values; `order_status_history` has one row per transition |
-| M2-06 Status machine      | Illegal transitions rejected with `409 CONFLICT`; only permitted actors can transition (guest cannot mark _served_); every transition emits an outbox event           |
-| M2-07 Kitchen tickets     | Items route to the correct station by product config; a ticket for a cancelled item is withdrawn; KDS shows elapsed time and honours station scope                    |
-| M2-08 Realtime            | Guest status updates arrive without polling; a dropped connection reconnects and converges to the current status without duplicate UI entries                         |
-| M2-09 Guest UI            | Complete order placed on a phone-width viewport against the real API; loading/empty/error states implemented; no mocked data paths                                    |
-| M2-10 Management UI       | New order appears within 2 s; cancel requires a reason and writes audit; the list survives page reload                                                                |
-| M2-11 E2E test            | Playwright test: scan → order → kitchen bump → guest sees _served_, run in CI against a seeded database                                                               |
+| Deliverable                | Acceptance criteria                                                                                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M2b-01 Tables & QR         | QR token is opaque and signed; rotating it invalidates the old code only; scanning an inactive code returns a clear guest-facing error                                |
+| M2b-02 Dining sessions     | Second scan of the same table joins the open session; a table cannot have two open sessions (DB constraint proven by test); closing a session is idempotent           |
+| M2b-03 Menu & availability | Guest menu reflects only published menus in service hours; marking an item unavailable hides it immediately on next fetch; branch A's changes never affect branch B   |
+| M2b-04 Cart                | Client-supplied prices are ignored; editing quantity recomputes totals server-side; abandoned carts expire and do not block ordering                                  |
+| M2b-05 Order creation      | Same idempotency key twice produces one order and one set of events; totals equal the sum of persisted line values; `order_status_history` has one row per transition |
+| M2b-06 Status machine      | Illegal transitions rejected with `409 CONFLICT`; only permitted actors can transition (guest cannot mark _served_); every transition emits an outbox event           |
+| M2b-07 Kitchen tickets     | Items route to the correct station by product config; a ticket for a cancelled item is withdrawn; KDS shows elapsed time and honours station scope                    |
+| M2b-08 Realtime            | Guest status updates arrive without polling; a dropped connection reconnects and converges to the current status without duplicate UI entries                         |
+| M2b-09 Guest UI            | Complete order placed on a phone-width viewport against the real API; loading/empty/error states implemented; no mocked data paths                                    |
+| M2-10 Management UI        | New order appears within 2 s; cancel requires a reason and writes audit; the list survives page reload                                                                |
+| M2b-11 E2E test            | Playwright test: scan → order → kitchen bump → guest sees _served_, run in CI against a seeded database                                                               |
 
-**Dependencies:** M1 (tenant context, RBAC, catalogue); schema §C.7–C.12.
+**Dependencies:** M2 complete (published menus, tables, QR codes); M1 (tenant context, RBAC); schema §C.9–C.12.
 
-**Risks:** status-machine disagreement between guest/kitchen (fix the transition table in M2-06 before UI);
-SSE through proxies (verify on the deployment target in M2-08, not locally only).
+**Risks:** status-machine disagreement between guest/kitchen (fix the transition table in M2b-06 before UI);
+SSE through proxies (verify on the deployment target in M2b-08, not locally only).
 
-**Exit criteria:** M2-11 E2E green in CI; a manual demo completes the loop on a real phone over the
+**Exit criteria:** M2b-11 E2E green in CI; a manual demo completes the loop on a real phone over the
 preview URL; no endpoint returns mock data; OpenAPI updated; performance: menu fetch p95 < 300 ms with
 200 products.
 
@@ -504,6 +571,12 @@ No deliverable has two accountable roles. Shared ownership is a defect in the pl
 4. Emergency fixes may skip the queue but must be retro-documented within two working days.
 5. Dates are only revised at milestone boundaries, never silently mid-milestone.
 
+**Accepted changes**
+
+| Date       | Change                                                                                                                                                                                 | Displaces                  |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| 2026-12-01 | M2 re-scoped from "customer ordering loop" to "restaurant setup, menu and catalogue management"; the ordering loop is kept intact below as **M2b** so no M3–M7 reference is renumbered | Ordering loop moves to M2b |
+
 ---
 
 ## 13. Tracking and reporting
@@ -520,13 +593,14 @@ No deliverable has two accountable roles. Shared ownership is a defect in the pl
 
 | PRD area                   | Modules                                  | Milestones | Primary screens                                                    |
 | -------------------------- | ---------------------------------------- | ---------- | ------------------------------------------------------------------ |
-| A. Customer experience     | Menu, cart, ordering, tracking, feedback | M2, M5     | `SCR-GST-01…12`                                                    |
-| B. Kitchen operations      | Stations, tickets, KDS                   | M2         | `SCR-KDS-01…05`                                                    |
-| C. Order management        | Orders, status, history                  | M2         | `SCR-WTR-01…06`                                                    |
+| A. Customer experience     | Menu, cart, ordering, tracking, feedback | M2b, M5    | `SCR-GST-01…12`                                                    |
+| B. Kitchen operations      | Stations, tickets, KDS                   | M2b        | `SCR-KDS-01…05`                                                    |
+| C. Order management        | Orders, status, history                  | M2b        | `SCR-WTR-01…06`                                                    |
 | D. Payments & POS          | Payments, bills, refunds, shifts         | M3         | `SCR-CSH-01…10`                                                    |
 | E. Inventory & procurement | Ingredients, recipes, ledger, purchasing | M4         | `SCR-INV-01…09`                                                    |
 | F. Analytics & AI          | Summaries, reports, AI, approvals        | M5, M6     | `SCR-OWN-01…08`                                                    |
 | G. Platform & admin        | Tenants, branches, users, roles, audit   | M1         | `SCR-BRM-01…06`, `SCR-ORG-01…05`, `SCR-PLT-01…04`, `SCR-SYS-01…03` |
+| H. Restaurant setup        | Profile, hours, tables, QR, menus        | M2         | `SCR-BRM-01…05`, `SCR-MEN-01…04`                                   |
 
 Full screen-to-role mapping: [`docs/design/SCREEN_INVENTORY.md`](design/SCREEN_INVENTORY.md).
 
@@ -534,7 +608,9 @@ Full screen-to-role mapping: [`docs/design/SCREEN_INVENTORY.md`](design/SCREEN_I
 
 ## 15. Immediate next actions
 
-1. **M1-01** — author the domain migration (tenancy, identity, access, audit, outbox) with RLS and seeds.
-2. **M1-02** — fix the auth contract (`/api/v1/auth/*`) in `packages/contracts` before any UI.
-3. **M1-10** — write the tenant-isolation test harness alongside M1-01, not after it.
+1. **M2b-01** — dining sessions on the M2 table registry (one open session per table, enforced in the
+   database, not in a handler).
+2. **M2b-03** — service-hours gating and "86-ing", reading the published menu M2 already serves.
+3. **M2b-05** — orders with snapshots and idempotency, priced through the M2 pricing module rather than a
+   second implementation of the same arithmetic.
 4. Keep `docs/api/openapi.json` and this plan's acceptance criteria in step with every PR.

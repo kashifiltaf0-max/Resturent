@@ -10,6 +10,11 @@ import { BranchSelector } from './branch-selector';
 
 const navigation = [
   { href: '/app', label: 'Overview', permission: 'organization.read' },
+  { href: '/app/restaurant', label: 'Restaurant', permission: 'restaurant.read' },
+  { href: '/app/restaurant/menus', label: 'Menus', permission: 'menu.read' },
+  { href: '/app/restaurant/products', label: 'Products', permission: 'product.read' },
+  { href: '/app/restaurant/modifiers', label: 'Modifiers', permission: 'product.read' },
+  { href: '/app/restaurant/pricing', label: 'Pricing & tax', permission: 'product.read' },
   { href: '/app/team', label: 'Team', permission: 'member.read' },
   { href: '/app/roles', label: 'Roles & permissions', permission: 'role.read' },
   { href: '/app/settings/organization', label: 'Organization', permission: 'organization.read' },
@@ -100,7 +105,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
           <div className="mt-4 rounded-md border border-dashed border-border-subtle p-3">
             <p className="text-caption text-content-muted">
-              Milestone M1 · platform foundation. Orders, kitchen and stock arrive in M2–M4.
+              M2 · restaurant setup, catalogue and menus. Ordering, kitchen and stock come next.
             </p>
           </div>
         </nav>
@@ -110,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <footer className="border-t border-border-subtle px-4 py-4 text-caption text-content-muted sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2">
-          <Badge tone="neutral">M1</Badge>
+          <Badge tone="neutral">M2</Badge>
           <span>{activeOrganization?.organizationSlug ?? 'no organization'}</span>
         </div>
       </footer>

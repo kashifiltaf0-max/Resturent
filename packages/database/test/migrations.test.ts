@@ -36,12 +36,15 @@ describe('database foundation', () => {
       sql`select routine_name from information_schema.routines
           where routine_schema = 'app' order by routine_name`,
     );
-    // Foundation helpers (0000) plus the two cross-tenant lookups authentication needs (0002).
+    // Foundation helpers (0000), the two cross-tenant lookups authentication needs (0002), and the
+    // two guest-facing lookups that must run without a tenant bound (0004).
     expect(rows.map((row) => row.routine_name)).toEqual([
       'auth_memberships_for_user',
       'current_organization_id',
       'invitation_by_token',
+      'published_menu_for_branch',
       'set_updated_at',
+      'table_qr_by_token',
     ]);
   });
 
@@ -59,8 +62,9 @@ describe('database foundation', () => {
       handle.db,
       sql`select count(*)::text as count from drizzle.__drizzle_migrations`,
     );
-    // 0000 foundation, 0001 platform tables, 0002 auth lookup functions.
-    expect(applied[0]?.count).toBe('3');
+    // 0000 foundation, 0001 platform tables, 0002 auth lookups, 0003 catalogue/menu/floor,
+    // 0004 public menu lookups, 0005 restaurant profile fields.
+    expect(applied[0]?.count).toBe('6');
   });
 
   it('answers ping for readiness checks', async () => {

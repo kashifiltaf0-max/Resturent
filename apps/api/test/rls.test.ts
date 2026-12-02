@@ -15,6 +15,27 @@ const TENANT_TABLES = [
   'roles',
   'audit_logs',
   'outbox_events',
+  // M2: catalogue, menus and the floor. Same policy, same expectation: a forgotten scope returns
+  // zero rows rather than another tenant's data.
+  'categories',
+  'tax_rates',
+  'products',
+  'product_variants',
+  'modifier_groups',
+  'modifiers',
+  'product_modifier_groups',
+  'menus',
+  'menu_categories',
+  'menu_items',
+  'menu_versions',
+  'branch_product_overrides',
+  'product_price_history',
+  'branch_settings',
+  'branch_operating_hours',
+  'seating_areas',
+  'dining_tables',
+  'table_qr_codes',
+  'assets',
 ];
 
 /**
@@ -49,6 +70,18 @@ describe('row-level security', () => {
         expect(row!.forced, `${table} should force RLS`).toBe(true);
         expect(Number(row!.policies), `${table} should have a policy`).toBeGreaterThan(0);
       }
+
+      // The two M2 history tables must also be append-only for the application role.
+      const appendOnly = await database!.db.execute(sql`
+        select table_name, privilege_type
+        from information_schema.role_table_grants
+        where grantee = 'app_api' and table_name in ('menu_versions', 'product_price_history')
+          and privilege_type in ('UPDATE', 'DELETE')
+      `);
+      const forbidden = (
+        Array.isArray(appendOnly) ? appendOnly : (appendOnly as { rows: unknown[] }).rows
+      ) as unknown[];
+      expect(forbidden, 'history tables must not be updatable by the app role').toHaveLength(0);
 
       // Identity tables are intentionally global: access to them is mediated by membership.
       for (const table of ['users', 'sessions', 'permissions']) {

@@ -2,7 +2,7 @@
 
 **Document type:** database specification (PostgreSQL)
 **Product:** ServeMind — Restaurant OS
-**Version:** 1.0 — first authored version
+**Version:** 1.2 — M2 implemented (catalogue, menus, floor, QR, assets) alongside the target model
 **Status:** Approved for implementation
 **Inputs:** [`PRD.md`](PRD.md), [`SYSTEM_ARCHITECTURE.md`](SYSTEM_ARCHITECTURE.md)
 
@@ -108,11 +108,14 @@ column and the trigger.
 
 ## C. Table specifications
 
-### C.0 M1 implementation status
+### C.0 Implementation status
 
-**Migration `0001_platform_foundation` is authoritative for the 17 tables M1 ships.** This doc remains
-the target model for the full product; where the two differ, the difference is deliberate and
-recorded here so the doc never drifts into fiction.
+**36 of the 114 tables exist today: 17 from M1 (migration `0001_platform_foundation`) and 19 from M2
+(migration `0003_catalog_menus_and_floor`).** This document remains the target model for the full
+product; where the two differ, the difference is deliberate and recorded here so the doc never drifts
+into fiction.
+
+#### C.0.1 M1 — platform foundation (`0001`, `0002`, `0005`)
 
 | Table                                                                                             | M1  | Notes                                                                                  |
 | ------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------------------------------- |
@@ -121,27 +124,74 @@ recorded here so the doc never drifts into fiction.
 | `restaurants`                                                                                     | ✅  | **Added in M1**: the brand layer between organization and branch                       |
 | `branches`                                                                                        | ✅  | Gained `restaurant_id`; `currency` deferred (inherits organization)                    |
 | `users`, `user_profiles`, `sessions`, `password_reset_tokens`                                     | ✅  | Identity                                                                               |
-| `memberships`, `roles`, `permissions`, `role_permissions`, `user_role_assignments`, `invitations` | ✅  | Access control, global `permissions` catalogue seeded with 21 rows                     |
+| `memberships`, `roles`, `permissions`, `role_permissions`, `user_role_assignments`, `invitations` | ✅  | Access control, global `permissions` catalogue seeded with 21 M1 rows                  |
 | `audit_logs`, `outbox_events`                                                                     | ✅  | Audit rows are append-only; `outbox_events` written but not yet consumed               |
-| `branch_settings`, `employees`, `branch_assignments`                                              | ⬜  | M2                                                                                     |
-| everything from C.6 onwards                                                                       | ⬜  | Later milestones                                                                       |
 
-**Row-level security** is enabled _and forced_ on the ten tenant tables (`organizations`,
-`organization_settings`, `restaurants`, `branches`, `memberships`, `user_role_assignments`,
-`invitations`, `roles`, `audit_logs`, `outbox_events`). The policy reads
-`app.current_organization_id()` from the session variable `app.organization_id`, so a query that
-forgets a `where organization_id = ...` clause returns zero rows instead of another tenant's rows.
-`users`, `user_profiles`, `sessions`, `password_reset_tokens`, `permissions` and `role_permissions`
-are intentionally global: they are either platform-wide catalogues or belong to a person rather than
-a tenant, and are only ever reached through a membership check.
+`0005_restaurant_profile` adds the profile columns the setup screen edits (`cuisine`, `description`,
+`phone`, `email`, `website`, `address`, `logo_asset_id`, `cover_asset_id`, `timezone`, `currency`).
 
-Migration `0002_auth_lookup_functions` adds `app.auth_memberships_for_user(uuid)` and
-`app.invitation_by_token(text)`. Both are `security definer` functions with a pinned `search_path`,
-because those two lookups must happen _before_ a tenant is bound (sign-in lists your organizations;
-an invitation link is opened by someone who is not signed in yet). They return only the columns the
-caller needs and never accept an `organization_id`.
+#### C.0.2 M2 — catalogue, menus, floor and assets (`0003`)
 
-### C.0.1 Creation order and deferred foreign keys
+| Table                      | Purpose                                                                 | Deferred                                        |
+| -------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
+| `categories`               | Menu sections, restaurant-scoped                                        | —                                               |
+| `products`                 | Menu items with `base_price`, availability, image, prep station         | Costing fields wait for recipes (`C.16`)        |
+| `product_variants`         | Size/serve options; the price **replaces** the base price               | —                                               |
+| `modifier_groups`          | Choose-N groups with min/max and required flag                          | —                                               |
+| `modifiers`                | Options with a signed `price_delta` and availability                    | —                                               |
+| `product_modifier_groups`  | Which groups attach to which product, ordered                           | —                                               |
+| `tax_rates`                | Named rates per organization, inclusive/exclusive, one default          | Jurisdiction tables wait for compliance         |
+| `branch_settings`          | Channels, service charge, taxable flag, default menu, receipt footer    | Fiscal device settings wait for payments        |
+| `branch_operating_hours`   | Seven rows per branch, evaluated in the branch timezone                 | Holiday calendar waits for scheduling           |
+| `seating_areas`            | Named zones inside a branch                                             | Geometry (x/y) waits for the floor-editor UI    |
+| `dining_tables`            | Table identity (`code` unique per branch), seats, live status           | —                                               |
+| `table_qr_codes`           | Token **hash** per table, revocable, one active code per table          | —                                               |
+| `assets`                   | Content-addressed uploads (sha256, org-scoped, kind-tagged)             | Variants/thumbnails wait for the image pipeline |
+| `menus`                    | Named menus per restaurant with `status` and `published_version`        | Scheduling waits for availability calendars     |
+| `menu_categories`          | Ordered sections of a menu                                              | —                                               |
+| `menu_items`               | Product placed in a menu, with `price_override` and per-menu visibility | —                                               |
+| `branch_product_overrides` | The only sanctioned way one branch sells differently                    | Time-boxed availability waits for calendars     |
+| `menu_versions`            | Append-only published snapshots (`snapshot`, `version`, `published_at`) | —                                               |
+| `product_price_history`    | Append-only price trail, written whenever a price changes               | —                                               |
+
+**Row-level security** is enabled _and forced_ on every tenant-owned table — 10 from M1
+(`organizations`, `organization_settings`, `restaurants`, `branches`, `memberships`,
+`user_role_assignments`, `invitations`, `roles`, `audit_logs`, `outbox_events`) and all 19 from M2.
+The policy reads `app.current_organization_id()` from the session variable `app.organization_id`, so a
+query that forgets a `where organization_id = ...` clause returns zero rows instead of another
+tenant's rows. `users`, `user_profiles`, `sessions`, `password_reset_tokens`, `permissions` and
+`role_permissions` are intentionally global: they are either platform-wide catalogues or belong to a
+person rather than a tenant, and are only ever reached through a membership check.
+
+**Four tables are append-only for the application role.** `audit_logs`, `outbox_events`,
+`menu_versions` and `product_price_history` are granted `select`/`insert` only: no `update`, no
+`delete`. History that can be rewritten is not history. Because migrations
+`GRANT ... ON ALL TABLES` as they add tables, **every new migration must re-apply the revoke** — see
+`test/rls.test.ts`, which asserts the grants through `information_schema.role_table_grants` so a
+missing revoke fails the build rather than the audit.
+
+**Six functions** live in schema `app`:
+
+| Function                              | Added | Why it must cross tenants                                     |
+| ------------------------------------- | ----- | ------------------------------------------------------------- |
+| `app.current_organization_id()`       | 0001  | Reads the bound tenant for every RLS policy                   |
+| `app.set_updated_at()`                | 0001  | Trigger helper for `updated_at`                               |
+| `app.auth_memberships_for_user(uuid)` | 0002  | Sign-in lists your organizations **before** a tenant is bound |
+| `app.invitation_by_token(text)`       | 0002  | An invitation link is opened by someone not signed in yet     |
+| `app.table_qr_by_token(text)`         | 0004  | A guest scans a table code with no session, in any tenant     |
+| `app.published_menu_for_branch(uuid)` | 0004  | A guest reads the published snapshot with no session          |
+
+The four `security definer` lookups pin `search_path`, return only the columns the caller needs, and
+never accept an `organization_id` from the caller — the tenant is derived from the token or the
+membership row itself.
+
+**Seeded access control.** `seeds/0001_access_control.sql` seeds 21 M1 permissions;
+`seeds/0002_catalog_permissions.sql` adds 11 catalogue/menu/floor permissions for 32 total. System
+role grants: **owner 32, administrator 29, manager 21, staff 8** — asserted in
+`packages/database/test/seeds.test.ts`, because a role that quietly gains a permission changes who can
+edit prices.
+
+### C.0.3 Creation order and deferred foreign keys
 
 Tables below are declared in dependency order so the file can be applied top to bottom, with four
 deliberate exceptions where a child references a table defined later in the document. Those constraints

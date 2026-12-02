@@ -2,8 +2,10 @@
  * Database schema — PostgreSQL, logical schema `app`.
  *
  * Every table here is generated from, and must match, `docs/DATABASE_SCHEMA.md`. M1 (platform core)
- * ships tenancy, identity, access control, audit and the outbox; the remaining domain tables arrive
- * with the milestones that use them (see `docs/DEVELOPMENT_MASTER_PLAN.md` §5).
+ * ships tenancy, identity, access control, audit and the outbox; M2 adds the catalogue, menus,
+ * published menu versions, per-branch overrides, the floor (areas, tables, QR codes) and assets. The
+ * remaining domain tables arrive with the milestones that use them (see
+ * `docs/DEVELOPMENT_MASTER_PLAN.md` §5).
  *
  * Conventions (docs/engineering/DATABASE_CONVENTIONS.md):
  *  - `organization_id uuid not null` on every tenant-owned table; `branch_id` where branch-scoped.
@@ -25,3 +27,28 @@ export {
   userRoleAssignments,
 } from './access';
 export { auditLogs, outboxEvents } from './platform';
+export {
+  categories,
+  modifierGroups,
+  modifiers,
+  productModifierGroups,
+  products,
+  productVariants,
+  taxRates,
+} from './catalog';
+export {
+  branchProductOverrides,
+  menuCategories,
+  menuItems,
+  menus,
+  menuVersions,
+  productPriceHistory,
+} from './menus';
+export {
+  assets,
+  branchOperatingHours,
+  branchSettings,
+  diningTables,
+  seatingAreas,
+  tableQrCodes,
+} from './floor';

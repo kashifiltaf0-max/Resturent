@@ -7,11 +7,16 @@ import { API_PREFIX } from '@restaurant-os/contracts';
 import type { DatabaseHandle } from '@restaurant-os/database';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 
+import { assetRoutes } from './modules/assets/assets.routes';
 import { auditRoutes } from './modules/audit/audit.routes';
 import { authRoutes } from './modules/auth/auth.routes';
 import { branchRoutes } from './modules/branches/branches.routes';
+import { catalogRoutes } from './modules/catalog/catalog.routes';
+import { floorRoutes } from './modules/floor/floor.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { memberRoutes } from './modules/members/members.routes';
+import { menuRoutes } from './modules/menus/menus.routes';
+import { publicRoutes } from './modules/menus/public.routes';
 import { organizationRoutes } from './modules/organizations/organizations.routes';
 import { restaurantRoutes } from './modules/restaurants/restaurants.routes';
 import { roleRoutes } from './modules/roles/roles.routes';
@@ -139,6 +144,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     'roles',
     'users',
     'audit',
+    'catalog',
+    'menus',
+    'floor',
+    'assets',
+    'public',
   ];
 
   await app.register(
@@ -153,6 +163,14 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       await versioned.register(roleRoutes);
       await versioned.register(userRoutes);
       await versioned.register(auditRoutes);
+
+      // M2: restaurant setup, catalogue, menus and the floor. `publicRoutes` takes no session: a guest
+      // who scans a table QR code has nothing to authenticate with.
+      await versioned.register(catalogRoutes);
+      await versioned.register(menuRoutes);
+      await versioned.register(floorRoutes);
+      await versioned.register(assetRoutes);
+      await versioned.register(publicRoutes);
 
       versioned.get(
         '/',

@@ -4,10 +4,13 @@ An integrated restaurant operating system: guests order from a QR code, kitchens
 display, managers run menus, stock and staff, and owners read the business — on one shared data
 foundation, with AI as an intelligence layer over real operational records.
 
-**Status: platform foundation (M1) in progress.** Authentication, organizations, restaurants, branches,
-memberships, invitations, RBAC, audit logging and account/organization settings are implemented and
-tested; the eleven foundation screens exist in the management app. The catalogue (M1-08) and everything
-downstream are next. See
+**Status: M2 complete — restaurant setup, menu and catalogue management.** On top of the M1 platform
+(authentication, organizations, restaurants, branches, memberships, invitations, RBAC, audit logging),
+a manager can now configure a restaurant profile, branch settings and opening hours, lay out seating
+areas and tables, issue a QR code per table, build categories, products, variants and modifiers, compose
+and **publish** a versioned menu, and read pricing back from the server before anything is written.
+Twenty-four management screens call the real API. The customer ordering loop (cart → order → kitchen)
+is next, tracked as **M2b**. See
 [`docs/planning/IMPLEMENTATION_TRACKER.md`](docs/planning/IMPLEMENTATION_TRACKER.md).
 
 ## Quick start
@@ -19,13 +22,13 @@ pnpm db:migrate   # embedded PostgreSQL — no server required
 pnpm dev          # API :4000 · guest app :3000 · management app :3001
 ```
 
-| URL                                | What                                         |
-| ---------------------------------- | -------------------------------------------- |
-| http://localhost:3000              | Guest app — foundation status page (M2 next) |
-| http://localhost:3000/design       | Design system gallery (tokens + primitives)  |
-| http://localhost:3001              | Management app — sign in, team, settings     |
-| http://localhost:4000/docs         | API reference (OpenAPI, generated)           |
-| http://localhost:4000/health/ready | Readiness probe (checks PostgreSQL)          |
+| URL                                | What                                          |
+| ---------------------------------- | --------------------------------------------- |
+| http://localhost:3000              | Guest app — foundation status page (M2b next) |
+| http://localhost:3000/design       | Design system gallery (tokens + primitives)   |
+| http://localhost:3001              | Management app — setup, menus, products, team |
+| http://localhost:4000/docs         | API reference (OpenAPI, generated)            |
+| http://localhost:4000/health/ready | Readiness probe (checks PostgreSQL)           |
 
 ## Repository layout
 
@@ -84,13 +87,20 @@ Foundation (M0) is complete and green. The three specifications that gated produ
 | Spec                                                               | Version | Content                                                       |
 | ------------------------------------------------------------------ | ------- | ------------------------------------------------------------- |
 | [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)         | v1.0    | Modules, boundaries, flows, API, tenancy/security, AI, events |
-| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)                 | v1.1    | 114 tables, RLS, ledgers, indexing, retention                 |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)                 | v1.2    | 114-table target (36 live), RLS, ledgers, indexing, retention |
 | [docs/DEVELOPMENT_MASTER_PLAN.md](docs/DEVELOPMENT_MASTER_PLAN.md) | v1.0    | M0–M7 with deliverables, acceptance criteria and gates        |
 
-Platform foundation (M1-01 … M1-07, M1-10, M1-11) is complete: 61 automated tests, a live end-to-end
-run covering register → organization → restaurant → branch → invite → accept → access control, and
-tenant isolation asserted at both the repository and the database (RLS) layer. How it works:
+Platform foundation (M1) is complete: a live end-to-end run covers register → organization →
+restaurant → branch → invite → accept → access control, and tenant isolation is asserted at both the
+repository and the database (RLS) layer. How it works:
 [`docs/engineering/ACCESS_CONTROL.md`](docs/engineering/ACCESS_CONTROL.md).
 
-Next: **M1-08 catalogue** (categories, products, variants, modifiers), then M2 — customer ordering.
-Details: [`docs/engineering/AUDIT.md` §7](docs/engineering/AUDIT.md).
+M2 is complete: 36 tables, 6 cross-tenant-safe functions, 4 append-only tables enforced by grants,
+**77 automated tests** (81 including the UI package) and **71 documented API paths**. Publishing freezes
+an immutable snapshot — a later price change does not rewrite what guests were already served — and
+every price change appends to `product_price_history`. The arithmetic (variant replaces base price,
+modifier deltas per unit, service charge, tax base) is proved by test rather than by eye.
+
+Not yet built, deliberately: dining sessions, cart, orders, kitchen display, payments, POS, promotions,
+inventory, and any screen in the guest app beyond the foundation page. Details:
+[`docs/engineering/AUDIT.md` §7](docs/engineering/AUDIT.md).

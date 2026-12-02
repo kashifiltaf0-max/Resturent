@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 import { AppShell } from '@/components/app-shell';
+import { RestaurantProvider } from '@/components/restaurant-context';
 import { useAuth } from '@/lib/auth-provider';
 
 /**
@@ -42,5 +43,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
-  return <AppShell>{children}</AppShell>;
+  // Every M2 screen needs "which restaurant am I working on"; loading it once here keeps the
+  // catalogue, menu and floor screens from each fetching the same list.
+  return (
+    <RestaurantProvider>
+      <AppShell>{children}</AppShell>
+    </RestaurantProvider>
+  );
 }
