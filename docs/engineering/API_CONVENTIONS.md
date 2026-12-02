@@ -97,6 +97,12 @@ Client rules:
 - Payment webhooks are verified by signature, are idempotent, and never trust body content as
   authorisation.
 
+**Implemented in M1.** Browser sessions get the refresh token as an `httpOnly` cookie and the access
+token in the response body; a client that cannot hold cookies (scripts, mobile) asks for the refresh
+token in the body by sending `x-client-type: api`. Every business route is registered with
+`requirePermission('<resource.action>')`; the permission list and role matrix live in
+[`ACCESS_CONTROL.md`](ACCESS_CONTROL.md).
+
 ## Realtime
 
 Planned for M2 (kitchen display, order tracking). Reserved channel names:

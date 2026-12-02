@@ -422,7 +422,8 @@ this section fixes the architectural shape.
 
 ### 6.1 Tenant identification
 
-1. Staff session → `organizationId` from the JWT claim, validated against `memberships`.
+1. Staff session → `organizationId` from the access-token claim, re-validated against `memberships`
+   on every request (a revoked membership takes effect on the next call, not when the token expires).
 2. Guest table token → `organizationId`, `branchId`, `tableId`, `sessionId` embedded and signed;
    short TTL; not accepted for any staff route.
 3. Platform admins → explicit organization selection recorded in the audit log; no implicit access to
@@ -430,6 +431,11 @@ this section fixes the architectural shape.
 
 The tenant is **never** taken from a path parameter or body. `branchId` from the client is checked
 against the caller's authorised branch set.
+
+The tenancy hierarchy is **organization → restaurant (brand) → branch** (ADR-0008). `organization_id`
+is the isolation boundary; a restaurant groups the sites of one brand; a branch is the physical
+location. Every tenant table carries `organization_id`, so isolation never depends on walking the
+hierarchy.
 
 ### 6.2 Isolation layers
 
@@ -443,19 +449,20 @@ against the caller's authorised branch set.
 ### 6.3 RBAC
 
 Permissions are `resource:action` (`order:create`, `payment:refund`, `inventory:adjust`). Roles are
-named bundles; assignments are scoped to organization or branch. Resolution produces an effective
-permission set per request, cached briefly. Deny by default. Permission changes are audited and
-invalidate cached sessions for affected users.
+named bundles; assignments are scoped to organization (optionally narrowed to one branch). Resolution
+produces an effective permission set on every request — M1 keeps no cross-request permission cache, so
+revoking a role is effective immediately. Deny by default. Permission changes are audited, and
+password changes/resets revoke the user's other sessions.
 
 ### 6.4 Sensitive data
 
-| Data              | Handling                                                                    |
-| ----------------- | --------------------------------------------------------------------------- |
-| Credentials       | Argon2id hashes; never logged; reset tokens single-use and hashed at rest   |
-| Payment data      | Provider tokens only; no PAN/CVV ever stored or logged                      |
-| Customer PII      | Minimal collection, consent recorded, retention-limited, excluded from logs |
-| Financial history | Immutable rows; corrections are new records                                 |
-| Secrets           | Environment/secret manager; never in images or the repository               |
+| Data              | Handling                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Credentials       | scrypt (N=16384, r=8, p=1, 64-byte key) with a per-password salt; never logged; reset tokens single-use and stored hashed |
+| Payment data      | Provider tokens only; no PAN/CVV ever stored or logged                                                                    |
+| Customer PII      | Minimal collection, consent recorded, retention-limited, excluded from logs                                               |
+| Financial history | Immutable rows; corrections are new records                                                                               |
+| Secrets           | Environment/secret manager; never in images or the repository                                                             |
 
 ### 6.5 Audit
 

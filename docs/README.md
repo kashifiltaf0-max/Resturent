@@ -28,7 +28,7 @@ Source of truth for **ServeMind** — a multi-tenant, multi-branch Restaurant Op
 | -------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------- |
 | [PRD.md](PRD.md)                                         | ✅ Authoritative, v1.0                                                    | Imported from Drive `Resturent`          |
 | [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md)         | ✅ Authored, v1.0 — modules, boundaries, flows, API, security, AI, events | Derived from PRD + brief                 |
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)                 | ✅ Authored, v1.0 — 113 tables, RLS, ledgers, indexing, retention         | Derived from PRD + architecture          |
+| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)                 | ✅ Authored, v1.0 — 114 tables, RLS, ledgers, indexing, retention         | Derived from PRD + architecture          |
 | [DEVELOPMENT_MASTER_PLAN.md](DEVELOPMENT_MASTER_PLAN.md) | ✅ Authored, v1.0 — milestones M0–M7 with acceptance criteria             | Derived from PRD + architecture + schema |
 
 All four specifications are now present and consistent with each other and with the foundation that was
@@ -42,6 +42,7 @@ original commissions and are historical. Product work is unblocked: M1 starts wi
 | File                                                                             | Covers                                                                     |
 | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | [engineering/AUDIT.md](engineering/AUDIT.md)                                     | Repository audit, gaps closed, blockers, verification log                  |
+| [engineering/ACCESS_CONTROL.md](engineering/ACCESS_CONTROL.md)                   | Sessions, permissions, roles, invitations, isolation layers, audit trail   |
 | [engineering/TECH_STACK.md](engineering/TECH_STACK.md)                           | Every technology choice, why, and what was rejected                        |
 | [engineering/REPOSITORY_STRUCTURE.md](engineering/REPOSITORY_STRUCTURE.md)       | Directory map, boundaries, where new code goes                             |
 | [engineering/DEVELOPMENT_ENVIRONMENT.md](engineering/DEVELOPMENT_ENVIRONMENT.md) | Prerequisites, first run, env vars, database workflows, troubleshooting    |

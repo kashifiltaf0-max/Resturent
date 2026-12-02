@@ -110,7 +110,7 @@ from those documents, and inventing them would have produced migrations destined
 | Document                                                         | Version | Content                                                                                                                                    |
 | ---------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | [`../SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md)         | v1.0    | 29 modules, boundary rules, 10 end-to-end flows, API architecture, tenancy/security, AI design, event envelope, offline matrix, deployment |
-| [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md)                 | v1.0    | 113 tables at column level, ER diagrams, ledgers and snapshots, indexing, RLS, transaction boundaries, retention                           |
+| [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md)                 | v1.1    | 114 tables at column level, ER diagrams, ledgers and snapshots, indexing, RLS, transaction boundaries, retention                           |
 | [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) | v1.0    | 21 workstreams, M0–M7 with deliverables and acceptance criteria, quality gates, risks, change control                                      |
 
 **Impact:** the foundation migration remains intentionally empty of product tables — still correct,
@@ -165,16 +165,16 @@ Every claim below was executed in this workspace, not assumed.
 | Formatting                    | `pnpm format:check`                          | clean                                          |
 | Linting                       | `pnpm lint`                                  | 0 errors                                       |
 | Types (7 workspaces, strict)  | `pnpm typecheck`                             | clean                                          |
-| Tests                         | `pnpm test`                                  | 30 passed                                      |
+| Tests                         | `pnpm test`                                  | 61 passed (48 API + 13 packages)               |
 | Migration applies (in-memory) | `pnpm --filter @restaurant-os/database test` | 5 passed                                       |
-| Migration applies (on-disk)   | `pnpm db:migrate`                            | `1 recorded migration(s)`                      |
-| Idempotent replay             | `migrate()` twice                            | no error, still 1 record                       |
+| Migration applies (on-disk)   | `pnpm db:migrate`                            | `3 recorded migration(s)`                      |
+| Idempotent replay             | `migrate()` twice                            | no error, still 3 records                      |
 | API build                     | `pnpm --filter @restaurant-os/api build`     | success                                        |
-| Web builds                    | `next build` ×2                              | success, 3 routes each, TS-checked             |
+| Web builds                    | `next build` ×2                              | success, 17 management routes, TS-checked      |
 | API runtime                   | `GET /health`                                | `{"status":"ok",...}`                          |
 | Readiness                     | `GET /health/ready`                          | `200`, postgres check `ok`, latency measured   |
 | Error contract                | `GET /nope`                                  | `404` with `ErrorEnvelope`, request id present |
-| OpenAPI                       | `GET /docs`, `GET /docs/json`                | `200`, 4 documented paths                      |
+| OpenAPI                       | `GET /docs`, `GET /docs/json`                | `200`, 33 documented paths                     |
 | Web → API proxy               | `GET localhost:3000/health`                  | API response through the Next rewrite          |
 | Token compilation             | generated CSS                                | semantic tokens + dark overrides present       |
 
@@ -188,5 +188,51 @@ Every claim below was executed in this workspace, not assumed.
 4. Open `/docs` for the API reference, `/design` for the design system.
 5. `pnpm check` — formatting, lint, types and tests in one command.
 
-No product feature exists yet, and nothing pretends to: the only pages are a foundation status page
-and the design-system gallery.
+At M0 that was the whole product. After M1 the management app also offers the platform foundation
+(authentication, organizations, restaurants, branches, team, roles, account settings) against a real
+API; the catalogue and everything downstream are still absent and are not dressed up as present.
+
+---
+
+## 7. M1 verification — platform foundation
+
+Everything in this section was executed against the running stack (API on `:4000`, management app on
+`:3001` proxying `/api/v1`), not asserted from the design.
+
+**Automated**
+
+| Check                         | Command                                 | Result                                                  |
+| ----------------------------- | --------------------------------------- | ------------------------------------------------------- |
+| Full gate                     | `pnpm format && pnpm check`             | format, lint, 7 typechecks, 61 tests — all green        |
+| Build                         | `pnpm build`                            | API bundle + 2 Next builds, 17 static management routes |
+| API suite                     | `pnpm --filter @restaurant-os/api test` | 10 files, 48 tests                                      |
+| Tenant isolation (DB level)   | `apps/api/test/rls.test.ts`             | RLS forced on 10 tables; foreign write → `42501`        |
+| Tenant isolation (repo level) | `apps/api/test/tenancy.test.ts`         | cross-tenant read → `404`, branch-scoped token limited  |
+| Authorization                 | `apps/api/test/rbac.test.ts`            | allow + deny asserted per system role                   |
+
+**Live end-to-end run** (16 checks, script output retained in the session log)
+
+| Scenario                                    | Expected               | Observed |
+| ------------------------------------------- | ---------------------- | -------- |
+| Register a new owner                        | `201` + session        | `201`    |
+| Create organization                         | `201`                  | `201`    |
+| Switch organization (new access token)      | session bound to org   | bound    |
+| Create restaurant                           | `201`                  | `201`    |
+| Create branch under that restaurant         | `201`                  | `201`    |
+| Invite manager, open public invitation page | preview shows the org  | shown    |
+| Accept invitation (brand-new account)       | session with `manager` | granted  |
+| Manager reads roster                        | `200`, 2 members       | `200`    |
+| Manager creates restaurant                  | `403`                  | `403`    |
+| Owner's token used against the other tenant | `404`                  | `404`    |
+| Audit trail                                 | 4 expected actions     | present  |
+| Anonymous request                           | `401`                  | `401`    |
+| Wrong password                              | `401` (same message)   | `401`    |
+| Register through the Next proxy             | `201` + `sm_refresh`   | `201`    |
+| Refresh with the httpOnly cookie only       | `200`, rotated cookie  | `200`    |
+| Management routes render                    | `200` HTML             | `200`    |
+
+**Deliberate gaps**
+
+- M1-08 (catalogue) is not part of this increment; the tracker keeps M1 as _in progress_ because of it.
+- Google Stitch could not be driven in this environment, so the eleven screens were built by hand on
+  the shared design system. No Stitch output is claimed.

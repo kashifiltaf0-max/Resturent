@@ -20,16 +20,16 @@ and this file tracks their state. Where the two disagree, the plan wins until it
 
 ## Milestones
 
-| ID  | Milestone                 | State                | Exit criteria                                                                                                   |
-| --- | ------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------- |
-| M0  | Engineering foundation    | ✅ **Complete**      | Repo, tooling, DB + migrations, env management, lint/types/tests, API docs, design system, screen inventory, CI |
-| M1  | Platform core             | ⏭ **Ready to start** | Auth, organizations, branches, memberships, RBAC, catalogue read model, audit log — with tenant-isolation tests |
-| M2  | Customer ordering loop    | ⏸ Next after M1      | QR → menu → cart → order → kitchen → tracked status, end to end                                                 |
-| M3  | Payments and operations   | ⏸ Deferred           | Payment adapters, POS, tables, refunds, operational reports                                                     |
-| M4  | Inventory and procurement | ⏸ Deferred           | Ingredients, recipe versioning, stock movements, purchasing, wastage, reconciliation                            |
-| M5  | Business intelligence     | ⏸ Deferred           | Financial calculations, profitability, branch analytics, customer insights                                      |
-| M6  | AI intelligence           | ⏸ Deferred           | Tool registry, grounded analytics, recommendations, forecasting, approvals                                      |
-| M7  | Production readiness      | ⏸ Deferred           | Multi-branch hardening, load/security testing, offline resilience, backup restore, pilot                        |
+| ID  | Milestone                 | State              | Exit criteria                                                                                                   |
+| --- | ------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------- |
+| M0  | Engineering foundation    | ✅ **Complete**    | Repo, tooling, DB + migrations, env management, lint/types/tests, API docs, design system, screen inventory, CI |
+| M1  | Platform core             | 🚧 **In progress** | Auth, organizations, branches, memberships, RBAC, catalogue read model, audit log — with tenant-isolation tests |
+| M2  | Customer ordering loop    | ⏸ Next after M1    | QR → menu → cart → order → kitchen → tracked status, end to end                                                 |
+| M3  | Payments and operations   | ⏸ Deferred         | Payment adapters, POS, tables, refunds, operational reports                                                     |
+| M4  | Inventory and procurement | ⏸ Deferred         | Ingredients, recipe versioning, stock movements, purchasing, wastage, reconciliation                            |
+| M5  | Business intelligence     | ⏸ Deferred         | Financial calculations, profitability, branch analytics, customer insights                                      |
+| M6  | AI intelligence           | ⏸ Deferred         | Tool registry, grounded analytics, recommendations, forecasting, approvals                                      |
+| M7  | Production readiness      | ⏸ Deferred         | Multi-branch hardening, load/security testing, offline resilience, backup restore, pilot                        |
 
 Milestone contents, deliverables and exit criteria are defined in
 [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) §5. The dependency order above
@@ -73,6 +73,36 @@ model exist before implementation. The three specifications that once gated M1 a
 
 ---
 
+## M1 — Platform core (in progress)
+
+Scope per [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) §M1. The foundation is
+complete and its tests pass; the catalogue deliverable (M1-08) belongs to the next increment, so M1 as
+a whole is **not** closed.
+
+| ID     | Deliverable               | Status | Evidence                                                                                                                                                                                                                        |
+| ------ | ------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1-01  | Domain migration + RLS    | ✅     | `packages/database/migrations/0001_platform_foundation.sql` (17 tables, 10 RLS-enabled/forced), `0002_auth_lookup_functions.sql`; replay test in `packages/database/test/migrations.test.ts`                                    |
+| M1-02  | Auth endpoints            | ✅     | `apps/api/src/modules/auth/` — register, login, refresh (rotating, revoking), logout, forgot/reset, accept invitation; `test/auth.test.ts` + `test/invitations.test.ts`                                                         |
+| M1-03  | Tenant context            | ✅     | `src/platform/http/{context,tenant-guard}.ts`; foreign tenant → `404`; `test/tenancy.test.ts`                                                                                                                                   |
+| M1-04  | RBAC                      | ✅     | Route-level `authorize('<permission>')`, 21 seeded permissions, 4 system roles; `test/rbac.test.ts` allows and denies per role                                                                                                  |
+| M1-05  | Branches & settings       | ✅     | Branch CRUD under a restaurant, unique `code` per organization (409 on duplicate), organization settings read/update; branch-scoped tokens limited to their branch                                                              |
+| M1-06  | Invitations & memberships | ✅     | Invite → preview → accept, single-use hashed token, expiry, duplicate-member 409, cannot remove own membership, last owner protected, member keeps ≥1 role                                                                      |
+| M1-06a | Restaurants               | ✅     | Restaurant layer between organization and branch (ADR-0008); `POST /organizations/:id/restaurants`, per-org unique slug, branches require a restaurant                                                                          |
+| M1-07  | Audit log                 | ✅     | `src/platform/audit/record.ts`; actions `organization.created/updated`, `restaurant.created`, `member.invited`, `profile.updated`, `password.changed`; UPDATE/DELETE denied at the DB level (42501)                             |
+| M1-08  | Catalogue                 | ⏭      | Not started — deliberately out of this increment                                                                                                                                                                                |
+| M1-09  | Management UI             | 🚧     | Eleven Prompt-1 screens built on `@restaurant-os/ui` against the real API: sign-in, register, forgot/reset password, onboarding, create restaurant, create branch, organization settings, team, roles, branch selector, account |
+| M1-10  | Tenant isolation suite    | ✅     | `apps/api/test/{tenancy,rbac,rls}.test.ts` — repository-level scoping and database-level RLS, both asserted                                                                                                                     |
+| M1-11  | Seeds                     | ✅     | `packages/database/seeds/0001_access_control.sql` — 21 permissions, 4 system roles (owner 21, administrator 18, manager 8, staff 5); idempotent                                                                                 |
+
+**Test counts:** `apps/api` 48 tests in 10 files · `packages/database` 5 · `packages/contracts` 4 ·
+`packages/ui` 4 → **61 passing**. Gates: `pnpm format && pnpm check` plus `pnpm build`.
+
+**Screens and Stitch.** Google Stitch could not be driven from this environment (no MCP client, no API
+key — see `docs/design/STITCH_MCP.md`). The eleven screens were therefore built by hand on the shared
+design system, which is the fallback the standing instruction allows. No Stitch output was invented.
+
+---
+
 ## Workstreams
 
 Twenty-one workstreams from the Master Plan brief. "Owner" is the responsibility area, not a person.
@@ -80,9 +110,9 @@ Twenty-one workstreams from the Master Plan brief. "Owner" is the responsibility
 | WS    | Workstream                   | Scope                                                            | M      | State | Depends on    |
 | ----- | ---------------------------- | ---------------------------------------------------------------- | ------ | ----- | ------------- |
 | WS-01 | Platform foundation          | App skeleton, config, logging, errors, CI, migrations            | M0     | ✅    | —             |
-| WS-02 | Identity & access            | Accounts, sessions, MFA readiness, invitations                   | M1     | ⏭     | M1-01         |
-| WS-03 | Organization & multi-branch  | Tenants, branches, settings, scope switching                     | M1     | ⏭     | M1-01, WS-02  |
-| WS-04 | RBAC & audit                 | Roles, permissions, assignments, audit log                       | M1     | ⏭     | WS-02, WS-03  |
+| WS-02 | Identity & access            | Accounts, sessions, MFA readiness, invitations                   | M1     | ✅    | M1-01         |
+| WS-03 | Organization & multi-branch  | Tenants, restaurants, branches, settings, scope switching        | M1     | ✅    | M1-01, WS-02  |
+| WS-04 | RBAC & audit                 | Roles, permissions, assignments, audit log                       | M1     | ✅    | WS-02, WS-03  |
 | WS-05 | Customer experience          | Guest shell, menu, cart, tracking, feedback                      | M2     | ⏸     | WS-07, WS-08  |
 | WS-06 | QR & tables                  | Table registry, QR issue/rotate, session lifecycle               | M2     | ⏸     | WS-03         |
 | WS-07 | Products & menus             | Catalogue, categories, modifiers, pricing, availability          | M1, M2 | ⏭     | M1-01         |
@@ -112,7 +142,7 @@ specification any more — T-01…T-03 delivered them.
 | ID   | Task                                                                                                 | Priority | Depends on           | Owner             | Acceptance                                                                                 |
 | ---- | ---------------------------------------------------------------------------------------------------- | -------- | -------------------- | ----------------- | ------------------------------------------------------------------------------------------ |
 | T-01 | Author `SYSTEM_ARCHITECTURE.md` from its brief, ratifying or amending the choices in `TECH_STACK.md` | P0       | —                    | Lead architect    | ✅ [`../SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md) v1.0; ADRs reconciled via 0007 |
-| T-02 | Author `DATABASE_SCHEMA.md` (entity inventory, columns, keys, indexes, RLS)                          | P0       | T-01                 | Database engineer | ✅ [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md) v1.0, 113 tables                       |
+| T-02 | Author `DATABASE_SCHEMA.md` (entity inventory, columns, keys, indexes, RLS)                          | P0       | T-01                 | Database engineer | ✅ [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md) v1.1, 114 tables                       |
 | T-03 | Author `DEVELOPMENT_MASTER_PLAN.md`; reconcile milestones M1–M7 with this tracker                    | P0       | T-01, T-02           | Eng manager       | ✅ [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) v1.0; tracker aligned  |
 | T-04 | Project conventions: module template, repository pattern, service boundaries                         | P1       | T-01                 | Backend architect | One reference module in `apps/api/src/modules/` documented                                 |
 | T-05 | Request context: tenant, branch, user, permissions resolved per request                              | P1       | T-02                 | Backend architect | Middleware + tests for missing/invalid context                                             |

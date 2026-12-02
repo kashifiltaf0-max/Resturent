@@ -14,6 +14,7 @@ Status values: `Proposed` (needs ratification), `Accepted`, `Superseded by NNNN`
 | [0005](0005-contracts-typebox-zod.md)         | TypeBox for HTTP contracts, Zod for config     | Accepted                   |
 | [0006](0006-deferred-infrastructure.md)       | Defer Redis, realtime and AI infrastructure    | Accepted (amended by 0007) |
 | [0007](0007-realtime-outbox-analytics.md)     | SSE, transactional outbox, analytics/AI tables | Accepted                   |
+| [0008](0008-restaurant-brand-layer.md)        | Restaurant (brand) layer above branches        | Accepted                   |
 
 ADRs 0001–0006 were taken during the M0 foundation task, before `SYSTEM_ARCHITECTURE.md` existed. They
 have since been reviewed against `SYSTEM_ARCHITECTURE.md` v1.0 and `DATABASE_SCHEMA.md` v1.0:

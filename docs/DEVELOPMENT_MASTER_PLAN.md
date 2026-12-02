@@ -145,33 +145,39 @@ read-only catalogue so the first real UI has real data.
 
 **Scope in**
 
-- Migration for `organizations`, `organization_settings`, `branches`, `branch_settings`, `users`,
+- Migration for `organizations`, `organization_settings`, `restaurants`, `branches`, `users`,
   `user_profiles`, `sessions`, `password_reset_tokens`, `memberships`, `roles`, `permissions`,
   `role_permissions`, `user_role_assignments`, `invitations`, `audit_logs`, `outbox_events` with RLS
-  policies and the seed data for permissions, system roles and plans.
+  policies and the seed data for permissions and system roles. `branch_settings` and billing tables
+  follow with the modules that read them (ADR-0008 adds the restaurant/brand layer).
 - Authentication: register, login, refresh with rotation, logout, password reset, invited-user activation.
-- Tenant context: JWT claims (`sub`, `org`, `roles`, `branches`) + per-transaction `app.organization_id`.
-- Branch CRUD and scope switching; organization settings; user/membership management; role assignment.
+- Tenant context: short-lived access JWT (`sub`, `org`, `sid`) with roles and permissions re-read per
+  request, plus per-transaction `app.organization_id` for RLS.
+- Restaurant and branch CRUD, organization switching, organization settings, membership and
+  invitation management, role assignment.
 - Permission checks enforced server-side on every route; `403` before any data access.
 - Catalogue read model: categories, products, variants, modifier groups (read + admin write, no menus yet).
 - Audit logging on every mutation (actor, target, before/after, request id).
-- Management app: login, organization/branch switcher, team roster, catalogue list/detail screens.
+- Management app: the eleven Prompt-1 screens (sign-in, registration, forgot/reset password,
+  onboarding, create restaurant, create branch, organization settings, user management, roles and
+  permissions, branch selector, account settings). Catalogue screens land with M1-08.
 
 **Scope out:** menus, pricing lists, QR codes, orders, payments, inventory, AI.
 
-| Deliverable                     | Acceptance criteria                                                                                                                                                                       |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| M1-01 Domain migration + RLS    | Applies to empty DB and replays as no-op; every tenant table has RLS enabled and forced; cross-tenant read attempt returns zero rows under test                                           |
-| M1-02 Auth endpoints            | `/api/v1/auth/*` documented in OpenAPI; wrong password and unknown email return the same `401 UNAUTHENTICATED`; refresh rotates and revokes the old session; expired refresh yields `401` |
-| M1-03 Tenant context plugin     | Missing/invalid token → `401`; token for another org cannot access this org's resources (`404`, not `403`, to avoid existence leaks); request id and actor flow into logs and audit       |
-| M1-04 RBAC                      | Every protected route declares a permission; a cashier cannot call owner-only endpoints; role assignment changes take effect on the next request; tests cover allow + deny per role       |
-| M1-05 Branches & settings       | Branch create/update enforces unique `code` per org; branch-scoped queries never return another branch's rows for branch-limited roles                                                    |
-| M1-06 Invitations & memberships | Invite → accept → membership active; expired/used token rejected; removing a member revokes sessions and role assignments                                                                 |
-| M1-07 Audit log                 | Every mutation in M1 writes one audit row with actor, action, target, `request_id`; audit rows are immutable (update/delete denied at the DB level)                                       |
-| M1-08 Catalogue                 | Categories/products/variants/modifier groups CRUD with validation; soft delete hides from reads but preserves references; SKU uniqueness per org                                          |
-| M1-09 Management UI             | Login, switcher, roster, catalogue screens call the real API; no placeholder data; unauthorized actions are hidden _and_ rejected server-side                                             |
-| M1-10 Tenant isolation suite    | Automated test proving isolation for every M1 table: attempt to read/write with a foreign `organization_id` fails at repository and RLS level                                             |
-| M1-11 Seeds                     | Permissions, system roles, plans, units of measure seeded idempotently; `pnpm db:seed` twice = same state                                                                                 |
+| Deliverable                     | Acceptance criteria                                                                                                                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M1-01 Domain migration + RLS    | Applies to empty DB and replays as no-op; every tenant table has RLS enabled and forced; cross-tenant read attempt returns zero rows under test                                                          |
+| M1-02 Auth endpoints            | `/api/v1/auth/*` documented in OpenAPI; wrong password and unknown email return the same `401 UNAUTHENTICATED`; refresh rotates and revokes the old session; expired refresh yields `401`                |
+| M1-03 Tenant context plugin     | Missing/invalid token → `401`; token for another org cannot access this org's resources (`404`, not `403`, to avoid existence leaks); request id and actor flow into logs and audit                      |
+| M1-04 RBAC                      | Every protected route declares a permission; a cashier cannot call owner-only endpoints; role assignment changes take effect on the next request; tests cover allow + deny per role                      |
+| M1-05 Branches & settings       | Branch create/update enforces unique `code` per org; branch-scoped queries never return another branch's rows for branch-limited roles                                                                   |
+| M1-06 Invitations & memberships | Invite → accept → membership active; expired/used token rejected; removing a member revokes sessions and role assignments                                                                                |
+| M1-06a Restaurants              | `POST /organizations/:id/restaurants` creates a brand distinct from the tenant; slug is unique per organization; a branch cannot be created without a restaurant; deleting a brand with sites is refused |
+| M1-07 Audit log                 | Every mutation in M1 writes one audit row with actor, action, target, `request_id`; audit rows are immutable (update/delete denied at the DB level)                                                      |
+| M1-08 Catalogue                 | Categories/products/variants/modifier groups CRUD with validation; soft delete hides from reads but preserves references; SKU uniqueness per org                                                         |
+| M1-09 Management UI             | Login, switcher, roster, catalogue screens call the real API; no placeholder data; unauthorized actions are hidden _and_ rejected server-side                                                            |
+| M1-10 Tenant isolation suite    | Automated test proving isolation for every M1 table: attempt to read/write with a foreign `organization_id` fails at repository and RLS level                                                            |
+| M1-11 Seeds                     | Permissions, system roles, plans, units of measure seeded idempotently; `pnpm db:seed` twice = same state                                                                                                |
 
 **Dependencies:** M0 complete; `DATABASE_SCHEMA.md` §C.1–C.4, §C.6 (approved, authored); `SYSTEM_ARCHITECTURE.md`
 §6–§7 for boundaries.

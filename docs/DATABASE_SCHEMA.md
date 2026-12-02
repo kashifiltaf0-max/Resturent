@@ -68,6 +68,7 @@ column and the trigger.
 | Platform & tenancy      | `organizations`, `organization_settings`, `subscription_plans`, `subscriptions`, `subscription_invoices`                                                                                                                                                             | G / T |
 | Identity                | `users`, `user_profiles`, `sessions`, `password_reset_tokens`                                                                                                                                                                                                        | G     |
 | Access control          | `memberships`, `roles`, `permissions`, `role_permissions`, `user_role_assignments`, `invitations`                                                                                                                                                                    | T     |
+| Restaurants             | `restaurants` (brand operated by an organization; parent of branches)                                                                                                                                                                                                | T     |
 | Branches                | `branches`, `branch_settings`                                                                                                                                                                                                                                        | T     |
 | Employees               | `employees`, `employee_assignments`, `shift_schedules`                                                                                                                                                                                                               | T/B   |
 | Operations              | `tables`, `table_qr_codes`, `dining_sessions`, `kitchen_stations`                                                                                                                                                                                                    | B     |
@@ -88,7 +89,7 @@ column and the trigger.
 | AI                      | `ai_conversations`, `ai_messages`, `ai_tool_definitions`, `ai_tool_executions`, `ai_approvals`, `ai_action_logs`, `ai_usage_records`, `ai_recommendations`, `ai_forecasts`                                                                                           | T     |
 | Platform infrastructure | `notifications`, `notification_preferences`, `audit_logs`, `outbox_events`, `processed_events`, `webhook_endpoints`, `webhook_deliveries`, `integration_connections`, `integration_sync_logs`                                                                        | G/T   |
 
-**113 tables.** Merges made against the brief's starting inventory:
+**114 tables.** Merges made against the brief's starting inventory:
 
 - `organization_settings` / `branch_settings` kept as separate 1:1 tables (frequent, sparse, policy-shaped).
 - `menus` + `menu_categories` + `menu_products` replace a generic "menu_items" join: menu composition
@@ -107,7 +108,40 @@ column and the trigger.
 
 ## C. Table specifications
 
-### C.0 Creation order and deferred foreign keys
+### C.0 M1 implementation status
+
+**Migration `0001_platform_foundation` is authoritative for the 17 tables M1 ships.** This doc remains
+the target model for the full product; where the two differ, the difference is deliberate and
+recorded here so the doc never drifts into fiction.
+
+| Table                                                                                             | M1  | Notes                                                                                  |
+| ------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------------------------------- |
+| `organizations`                                                                                   | ✅  | `legal_name`, `owner_user_id`, `trial_ends_at` deferred to billing; `created_by` added |
+| `organization_settings`                                                                           | ✅  | Contact/branding/regional fields shipped; tax and stock-policy columns deferred to M2+ |
+| `restaurants`                                                                                     | ✅  | **Added in M1**: the brand layer between organization and branch                       |
+| `branches`                                                                                        | ✅  | Gained `restaurant_id`; `currency` deferred (inherits organization)                    |
+| `users`, `user_profiles`, `sessions`, `password_reset_tokens`                                     | ✅  | Identity                                                                               |
+| `memberships`, `roles`, `permissions`, `role_permissions`, `user_role_assignments`, `invitations` | ✅  | Access control, global `permissions` catalogue seeded with 21 rows                     |
+| `audit_logs`, `outbox_events`                                                                     | ✅  | Audit rows are append-only; `outbox_events` written but not yet consumed               |
+| `branch_settings`, `employees`, `branch_assignments`                                              | ⬜  | M2                                                                                     |
+| everything from C.6 onwards                                                                       | ⬜  | Later milestones                                                                       |
+
+**Row-level security** is enabled _and forced_ on the ten tenant tables (`organizations`,
+`organization_settings`, `restaurants`, `branches`, `memberships`, `user_role_assignments`,
+`invitations`, `roles`, `audit_logs`, `outbox_events`). The policy reads
+`app.current_organization_id()` from the session variable `app.organization_id`, so a query that
+forgets a `where organization_id = ...` clause returns zero rows instead of another tenant's rows.
+`users`, `user_profiles`, `sessions`, `password_reset_tokens`, `permissions` and `role_permissions`
+are intentionally global: they are either platform-wide catalogues or belong to a person rather than
+a tenant, and are only ever reached through a membership check.
+
+Migration `0002_auth_lookup_functions` adds `app.auth_memberships_for_user(uuid)` and
+`app.invitation_by_token(text)`. Both are `security definer` functions with a pinned `search_path`,
+because those two lookups must happen _before_ a tenant is bound (sign-in lists your organizations;
+an invitation link is opened by someone who is not signed in yet). They return only the columns the
+caller needs and never accept an `organization_id`.
+
+### C.0.1 Creation order and deferred foreign keys
 
 Tables below are declared in dependency order so the file can be applied top to bottom, with four
 deliberate exceptions where a child references a table defined later in the document. Those constraints
@@ -138,44 +172,68 @@ Type shorthand: `T` = `timestamptz not null default now()`. All `*_id` columns a
 ### C.1 Platform and tenancy
 
 ```sql
-create table app.organizations (
-  id                 uuid primary key default gen_random_uuid(),
-  name               text not null,
-  slug               text not null,                    -- unique, used in URLs
-  legal_name         text,
-  status             text not null default 'active'
-                     check (status in ('active','suspended','closed')),
-  base_currency      char(3) not null default 'USD',   -- ISO 4217
-  default_locale     text not null default 'en',
-  default_timezone   text not null default 'UTC',      -- IANA name
-  owner_user_id      uuid references app.users(id),    -- set after user creation
-  trial_ends_at      timestamptz,
-  created_at         timestamptz not null default now(),
-  updated_at         timestamptz not null default now(),
-  deleted_at         timestamptz
+create table app.organizations (                     -- the tenant and billing boundary
+  id               uuid primary key default gen_random_uuid(),
+  name             text not null,
+  slug             text not null,                    -- lower-case, unique, used in URLs
+  status           text not null default 'active'
+                   check (status in ('active','suspended','closed')),
+  base_currency    char(3) not null default 'USD',   -- ISO 4217
+  default_timezone text not null default 'UTC',      -- IANA name
+  created_by       uuid references app.users(id) on delete set null,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now(),
+  deleted_at       timestamptz
 );
 create unique index organizations_slug_key on app.organizations (lower(slug)) where deleted_at is null;
 ```
 
 ```sql
 create table app.organization_settings (          -- 1:1 with organizations
-  id                       uuid primary key default gen_random_uuid(),
-  organization_id          uuid not null unique references app.organizations(id) on delete cascade,
-  brand_name               text,
-  logo_url                 text,
-  primary_color            text,                   -- brand accent; never replaces design tokens
-  default_tax_rate         numeric(9,6) not null default 0,
-  prices_include_tax       boolean not null default false,
-  service_charge_rate      numeric(9,6) not null default 0,
-  service_charge_taxable   boolean not null default false,
-  stock_consumption_policy text not null default 'on_completion'
-                           check (stock_consumption_policy in ('on_confirmation','on_completion','manual')),
-  allow_negative_stock     boolean not null default false,
-  receipt_footer           text,
-  created_at               timestamptz not null default now(),
-  updated_at               timestamptz not null default now()
+  id               uuid primary key default gen_random_uuid(),
+  organization_id  uuid not null unique references app.organizations(id) on delete cascade,
+  brand_name       text,                          -- shown to guests when it differs from the legal name
+  support_email    text,
+  support_phone    text,
+  website_url      text,
+  currency         char(3) not null default 'USD',
+  timezone         text not null default 'UTC',
+  locale           text not null default 'en',
+  week_starts_on   smallint not null default 1 check (week_starts_on between 0 and 6),
+  require_mfa      boolean not null default false,  -- enforced once MFA ships; stored now so policy is visible
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
 );
 ```
+
+Tax, service-charge and stock-policy columns (`default_tax_rate`, `prices_include_tax`,
+`stock_consumption_policy`, …) belong to this table but are deferred until the modules that read
+them exist — adding a policy column nobody enforces invites divergent behaviour.
+
+```sql
+create table app.restaurants (                     -- a brand an organization operates
+  id              uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references app.organizations(id) on delete cascade,
+  name            text not null,
+  slug            text not null,                   -- unique per organization
+  cuisine         text,
+  description     text,
+  status          text not null default 'active'
+                  check (status in ('active','paused','closed')),
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now(),
+  deleted_at      timestamptz
+);
+create unique index restaurants_org_slug_key on app.restaurants (organization_id, lower(slug))
+  where deleted_at is null;
+create index restaurants_org_idx on app.restaurants (organization_id);
+```
+
+Why a restaurant layer at all: one owner commonly runs two brands ("Ember Grill" and "Ember Bakery")
+under one company. Without this table, branches of both brands share one menu namespace, one report
+and one set of settings, and the only fix later is a data migration that has to guess which branch
+belonged to which brand. `branches.restaurant_id` is `not null` for the same reason — a branch with
+no brand is meaningless.
 
 ```sql
 create table app.subscription_plans (
@@ -353,9 +411,10 @@ create table app.invitations (
 ```sql
 create table app.branches (
   id              uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references app.organizations(id) on delete restrict,
+  organization_id uuid not null references app.organizations(id) on delete cascade,
+  restaurant_id   uuid not null references app.restaurants(id) on delete restrict,
   name            text not null,
-  code            text not null,                    -- short code used on receipts/tickets
+  code            text not null,                    -- short code used on receipts/tickets; unique per organization
   address_line1   text,
   address_line2   text,
   city            text,
@@ -370,6 +429,7 @@ create table app.branches (
   deleted_at      timestamptz
 );
 create unique index branches_org_code_key on app.branches (organization_id, code) where deleted_at is null;
+create index branches_restaurant_idx on app.branches (restaurant_id);
 
 create table app.branch_settings (
   id                      uuid primary key default gen_random_uuid(),

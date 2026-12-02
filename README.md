@@ -4,9 +4,11 @@ An integrated restaurant operating system: guests order from a QR code, kitchens
 display, managers run menus, stock and staff, and owners read the business — on one shared data
 foundation, with AI as an intelligence layer over real operational records.
 
-**Status: engineering foundation (M0).** No product features yet, by design. This repository
-contains the environment, contracts, design system and data plumbing that the product will be built
-on. See [`docs/planning/IMPLEMENTATION_TRACKER.md`](docs/planning/IMPLEMENTATION_TRACKER.md).
+**Status: platform foundation (M1) in progress.** Authentication, organizations, restaurants, branches,
+memberships, invitations, RBAC, audit logging and account/organization settings are implemented and
+tested; the eleven foundation screens exist in the management app. The catalogue (M1-08) and everything
+downstream are next. See
+[`docs/planning/IMPLEMENTATION_TRACKER.md`](docs/planning/IMPLEMENTATION_TRACKER.md).
 
 ## Quick start
 
@@ -17,13 +19,13 @@ pnpm db:migrate   # embedded PostgreSQL — no server required
 pnpm dev          # API :4000 · guest app :3000 · management app :3001
 ```
 
-| URL                                | What                                        |
-| ---------------------------------- | ------------------------------------------- |
-| http://localhost:3000              | Guest app — foundation status page          |
-| http://localhost:3000/design       | Design system gallery (tokens + primitives) |
-| http://localhost:3001              | Management app                              |
-| http://localhost:4000/docs         | API reference (OpenAPI, generated)          |
-| http://localhost:4000/health/ready | Readiness probe (checks PostgreSQL)         |
+| URL                                | What                                         |
+| ---------------------------------- | -------------------------------------------- |
+| http://localhost:3000              | Guest app — foundation status page (M2 next) |
+| http://localhost:3000/design       | Design system gallery (tokens + primitives)  |
+| http://localhost:3001              | Management app — sign in, team, settings     |
+| http://localhost:4000/docs         | API reference (OpenAPI, generated)           |
+| http://localhost:4000/health/ready | Readiness probe (checks PostgreSQL)          |
 
 ## Repository layout
 
@@ -82,8 +84,13 @@ Foundation (M0) is complete and green. The three specifications that gated produ
 | Spec                                                               | Version | Content                                                       |
 | ------------------------------------------------------------------ | ------- | ------------------------------------------------------------- |
 | [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)         | v1.0    | Modules, boundaries, flows, API, tenancy/security, AI, events |
-| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)                 | v1.0    | 113 tables, RLS, ledgers, indexing, retention                 |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)                 | v1.1    | 114 tables, RLS, ledgers, indexing, retention                 |
 | [docs/DEVELOPMENT_MASTER_PLAN.md](docs/DEVELOPMENT_MASTER_PLAN.md) | v1.0    | M0–M7 with deliverables, acceptance criteria and gates        |
 
-Next: **M1 — Platform core** (tenancy, identity, RBAC, catalogue), starting with deliverable `M1-01`.
-Details: [`docs/engineering/AUDIT.md` §4](docs/engineering/AUDIT.md).
+Platform foundation (M1-01 … M1-07, M1-10, M1-11) is complete: 61 automated tests, a live end-to-end
+run covering register → organization → restaurant → branch → invite → accept → access control, and
+tenant isolation asserted at both the repository and the database (RLS) layer. How it works:
+[`docs/engineering/ACCESS_CONTROL.md`](docs/engineering/ACCESS_CONTROL.md).
+
+Next: **M1-08 catalogue** (categories, products, variants, modifiers), then M2 — customer ordering.
+Details: [`docs/engineering/AUDIT.md` §7](docs/engineering/AUDIT.md).

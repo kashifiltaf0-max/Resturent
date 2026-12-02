@@ -148,6 +148,36 @@ implements it. Screens marked `—` are later or depend on the schema document.
 
 ---
 
+## Prompt-1 foundation screens — built (M1)
+
+The eleven screens requested for the platform foundation exist in `apps/management-web` and call the
+real API. Stitch could not be driven in this environment (no MCP client, no API key — see
+[`STITCH_MCP.md`](STITCH_MCP.md) §"If Stitch output is consistently unusable"), so they were built
+directly in code on `@restaurant-os/ui`. Every one of them uses the same tokens, `Card`, `Field`,
+`Input`, `Select`, `Button`, `Badge` and `SurfaceNotice` primitives.
+
+| #   | Screen                   | Route                        | Screen id  | Notes                                                                           |
+| --- | ------------------------ | ---------------------------- | ---------- | ------------------------------------------------------------------------------- |
+| 1   | Sign in                  | `/sign-in`                   | SCR-SYS-01 | Email/password; errors and loading states; already-signed-in redirect           |
+| 2   | Account registration     | `/register`                  | SCR-SYS-02 | Creates the account, then sends the user to onboarding                          |
+| 3   | Forgot password          | `/forgot-password`           | SCR-SYS-02 | Identical response whether or not the address exists                            |
+| 3b  | Reset password           | `/reset-password?token=`     | SCR-SYS-02 | Token from the email link                                                       |
+| 4   | Organization onboarding  | `/onboarding`                | SCR-OWN-00 | Creates the first organization, mints the settings row, binds the token         |
+| 5   | Create restaurant        | `/app/restaurants/new`       | SCR-OWN-02 | Brand under the organization (ADR-0008)                                         |
+| 6   | Create branch            | `/app/branches/new`          | SCR-OWN-03 | Requires a restaurant; duplicate `code` → 409 shown inline                      |
+| 7   | Organization settings    | `/app/settings/organization` | SCR-OWN-06 | Profile + contact/regional; read-only when the role lacks `organization.update` |
+| 8   | User management          | `/app/team`                  | SCR-OWN-07 | Roster, invite, change roles, remove — each gated on a permission               |
+| 9   | Role and permission view | `/app/roles`                 | SCR-OWN-08 | System roles with their permission sets                                         |
+| 10  | Branch selector          | app shell header             | SCR-SYS-04 | Switches the active organization; branch scope shown per token                  |
+| 11  | User profile and account | `/app/account`               | SCR-SYS-05 | Profile fields and password change                                              |
+
+Route deviations from the tables above are deliberate and permanent: the accepted-invitation page is
+`/accept-invitation?token=` (a query parameter survives an email client that rewrites paths less
+reliably than it rewrites query strings), and authenticated screens live under the `/app/*` segment so
+a single layout can enforce the session guard.
+
+---
+
 ## Stitch batch 1 (the first eight screens to generate)
 
 Chosen because they cover all four device classes, the two most important journeys (guest ordering,

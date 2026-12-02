@@ -39,22 +39,26 @@ message naming the variable — never a silent `undefined` at request time.
 
 ### API (`apps/api/.env`)
 
-| Variable            | Default                       | Purpose                                                           |
-| ------------------- | ----------------------------- | ----------------------------------------------------------------- |
-| `NODE_ENV`          | `development`                 | `development` \| `test` \| `production`                           |
-| `SERVICE_NAME`      | `serve-mind-api`              | Reported by `/health` and every log line                          |
-| `SERVICE_VERSION`   | `0.1.0`                       | Reported by `/health`; set from the build in CI                   |
-| `HOST`              | `0.0.0.0`                     | Bind address (must stay `0.0.0.0` in containers)                  |
-| `PORT`              | `4000`                        | Bind port                                                         |
-| `LOG_LEVEL`         | `info`                        | `fatal`…`trace`, `silent` in tests                                |
-| `LOG_PRETTY`        | `false` (true in development) | Human-readable logs; always JSON in production                    |
-| `DOCS_ENABLED`      | `true`                        | Swagger UI and `/docs/json`                                       |
-| `CORS_ORIGINS`      | _(empty)_                     | Comma-separated allowlist. Empty in production = same-origin only |
-| `DATABASE_DRIVER`   | auto                          | `postgres` or `pglite`. Inferred from `DATABASE_URL` when unset   |
-| `DATABASE_URL`      | _(unset)_                     | PostgreSQL connection string. **Required in production**          |
-| `PGLITE_DATA_DIR`   | `<repo>/.data/pglite`         | Embedded database location; `:memory:` in tests                   |
-| `DATABASE_POOL_MAX` | `10`                          | Connection pool ceiling                                           |
-| `DATABASE_SSL`      | `false`                       | Force TLS to PostgreSQL                                           |
+| Variable                        | Default                       | Purpose                                                                                                |
+| ------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `NODE_ENV`                      | `development`                 | `development` \| `test` \| `production`                                                                |
+| `SERVICE_NAME`                  | `serve-mind-api`              | Reported by `/health` and every log line                                                               |
+| `SERVICE_VERSION`               | `0.1.0`                       | Reported by `/health`; set from the build in CI                                                        |
+| `HOST`                          | `0.0.0.0`                     | Bind address (must stay `0.0.0.0` in containers)                                                       |
+| `PORT`                          | `4000`                        | Bind port                                                                                              |
+| `LOG_LEVEL`                     | `info`                        | `fatal`…`trace`, `silent` in tests                                                                     |
+| `LOG_PRETTY`                    | `false` (true in development) | Human-readable logs; always JSON in production                                                         |
+| `DOCS_ENABLED`                  | `true`                        | Swagger UI and `/docs/json`                                                                            |
+| `CORS_ORIGINS`                  | _(empty)_                     | Comma-separated allowlist. Empty in production = same-origin only                                      |
+| `DATABASE_DRIVER`               | auto                          | `postgres` or `pglite`. Inferred from `DATABASE_URL` when unset                                        |
+| `DATABASE_URL`                  | _(unset)_                     | PostgreSQL connection string. **Required in production**                                               |
+| `PGLITE_DATA_DIR`               | `<repo>/.data/pglite`         | Embedded database location; `:memory:` in tests                                                        |
+| `DATABASE_POOL_MAX`             | `10`                          | Connection pool ceiling                                                                                |
+| `DATABASE_SSL`                  | `false`                       | Force TLS to PostgreSQL                                                                                |
+| `AUTH_JWT_SECRET`               | dev-only value                | Access-token signing key. **At least 32 chars**; production refuses to boot on the development default |
+| `AUTH_ACCESS_TOKEN_TTL_SECONDS` | `900`                         | Access-token lifetime; the refresh cookie is what keeps a session alive                                |
+| `AUTH_REFRESH_TOKEN_TTL_DAYS`   | `30`                          | Refresh-token and session lifetime                                                                     |
+| `APP_PUBLIC_URL`                | `http://localhost:3001`       | Public origin of the management app, used to build invitation links                                    |
 
 ### Web apps (`apps/*-web/.env`)
 
@@ -75,8 +79,12 @@ Rules:
 
 ### Embedded (default)
 
-`DATABASE_DRIVER=pglite` stores a real PostgreSQL data directory in `<repo>/.data/pglite`
-(git-ignored). It survives restarts, supports the same migrations, constraints and SQL.
+`DATABASE_DRIVER=pglite` stores a real PostgreSQL data directory in `<repo>/apps/api/.data/pglite`
+(git-ignored; the path is relative to the API process). It survives restarts, supports the same
+migrations, constraints and SQL.
+
+One gotcha: an already-running API process keeps its handle on the old data directory after
+`pnpm db:reset`. Restart the API after a reset, or you will write into a database nothing can read.
 
 ```bash
 pnpm db:migrate                     # apply pending migrations
