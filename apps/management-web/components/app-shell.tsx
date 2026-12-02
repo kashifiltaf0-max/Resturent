@@ -12,6 +12,7 @@ const navigation = [
   { href: '/app', label: 'Overview', permission: 'organization.read' },
   { href: '/app/restaurant', label: 'Restaurant', permission: 'restaurant.read' },
   { href: '/app/restaurant/menus', label: 'Menus', permission: 'menu.read' },
+  { href: '/app/restaurant/categories', label: 'Categories', permission: 'product.read' },
   { href: '/app/restaurant/products', label: 'Products', permission: 'product.read' },
   { href: '/app/restaurant/modifiers', label: 'Modifiers', permission: 'product.read' },
   { href: '/app/restaurant/pricing', label: 'Pricing & tax', permission: 'product.read' },
@@ -26,6 +27,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user, organizations, activeOrganizationId, can, switchOrganization, signOut } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+
+  // Longest matching prefix wins, so /app/restaurant/products highlights Products and not Restaurant.
+  const activeHref = navigation
+    .filter((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   const activeOrganization = organizations.find(
     (organization) => organization.organizationId === activeOrganizationId,
@@ -86,7 +92,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {navigation
             .filter((item) => can(item.permission))
             .map((item) => {
-              const active = pathname === item.href;
+              const active = item.href === activeHref;
               return (
                 <Link
                   key={item.href}

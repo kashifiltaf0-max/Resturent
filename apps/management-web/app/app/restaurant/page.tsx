@@ -64,7 +64,11 @@ export default function RestaurantOverviewPage() {
           <StatTile label="Branches" value={branches.length} hint="Each with its own settings" />
           <StatTile
             label="Categories"
-            value={<span className="text-body">See catalogue</span>}
+            value={
+              <Link href="/app/restaurant/categories" className="underline underline-offset-2">
+                Manage
+              </Link>
+            }
             hint="Group products for the menu"
           />
           <StatTile
@@ -83,6 +87,24 @@ export default function RestaurantOverviewPage() {
           />
         </div>
       </ResourceState>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { href: '/app/restaurant/categories', title: 'Categories', hint: 'Sections of the menu' },
+          { href: '/app/restaurant/products', title: 'Products', hint: 'Dishes, variants, prices' },
+          { href: '/app/restaurant/modifiers', title: 'Modifiers', hint: 'Extras and choices' },
+          { href: '/app/restaurant/pricing', title: 'Pricing & tax', hint: 'Rates and defaults' },
+        ].map((entry) => (
+          <Link
+            key={entry.href}
+            href={entry.href}
+            className="rounded-lg border border-border-subtle bg-surface-raised p-4 transition-colors hover:border-border-strong"
+          >
+            <p className="text-body-sm font-medium">{entry.title}</p>
+            <p className="mt-1 text-caption text-content-muted">{entry.hint}</p>
+          </Link>
+        ))}
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
