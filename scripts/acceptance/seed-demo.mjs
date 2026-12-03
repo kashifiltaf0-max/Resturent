@@ -84,7 +84,7 @@ const bread = await api(`/restaurants/${restaurant.id}/modifier-groups`, {
   token,
   body: { name: 'Choice of bread', minSelect: 1, maxSelect: 1, isRequired: true },
 });
-await api(`/modifier-groups/${bread.id}/modifiers`, {
+const garlicNaan = await api(`/modifier-groups/${bread.id}/modifiers`, {
   method: 'POST',
   token,
   body: { name: 'Garlic naan', priceDelta: '2.5000' },
@@ -123,6 +123,7 @@ const dish = (payload) =>
 
 const karahi = await dish({
   categoryId: grill.id,
+  stationKind: 'hot',
   name: 'Chicken karahi',
   description: 'Half kilo, cooked to order in a wok with tomatoes and green chilli.',
   basePrice: '10.5000',
@@ -134,6 +135,7 @@ const karahi = await dish({
 });
 const kebab = await dish({
   categoryId: grill.id,
+  stationKind: 'hot',
   name: 'Seekh kebab',
   description: 'Six pieces, mint chutney.',
   basePrice: '8.0000',
@@ -141,6 +143,7 @@ const kebab = await dish({
 });
 const biryani = await dish({
   categoryId: grill.id,
+  stationKind: 'hot',
   name: 'Chicken biryani',
   description: 'Long grain rice, saffron, raita on the side.',
   basePrice: '9.5000',
@@ -153,18 +156,21 @@ const raita = await dish({
 });
 const naanPlain = await dish({
   categoryId: sides.id,
+  stationKind: 'hot',
   name: 'Naan',
   description: 'Straight from the tandoor.',
   basePrice: '1.5000',
 });
 const chai = await dish({
   categoryId: drinks.id,
+  stationKind: 'bar',
   name: 'Karak chai',
   description: 'Cardamom, milk, strong.',
   basePrice: '1.8000',
 });
 const lassi = await dish({
   categoryId: drinks.id,
+  stationKind: 'bar',
   name: 'Sweet lassi',
   description: 'Chilled, thick, sweet.',
   basePrice: '2.5000',
@@ -226,10 +232,87 @@ for (const [name, code] of [
   tables.push({ name, url: `${GUEST}/t/${tableToken}` });
 }
 
+/**
+ * A shift already in progress, so the operations screens have something true to show.
+ *
+ * Three orders, deliberately in three states: one nobody has picked up (the incoming queue), one being
+ * cooked (the kitchen board and the tables screen) and one waiting at the pass (the "ready to serve"
+ * count and the table's food-ready flag). A refund request is left undecided so the exceptions screen
+ * has a decision to make.
+ */
+const grillStation = await api(`/operations/stations?branchId=${branch.id}`, {
+  method: 'POST',
+  token,
+  body: { name: 'Grill', kind: 'hot', defaultPrepMinutes: 12, sortOrder: 1 },
+});
+await api(`/operations/stations?branchId=${branch.id}`, {
+  method: 'POST',
+  token,
+  body: { name: 'Bar', kind: 'bar', defaultPrepMinutes: 4, sortOrder: 2 },
+});
+void grillStation;
+
+const order = async (tableToken, lines) =>
+  api(`/public/tables/${tableToken}/orders`, {
+    method: 'POST',
+    body: {
+      idempotencyKey: crypto.randomUUID(),
+      orderType: 'dine_in',
+      guestNotes: null,
+      lines,
+    },
+  });
+
+const tableToken = (name) =>
+  new URL(tables.find((entry) => entry.name === name).url).pathname.split('/').pop();
+
+await order(tableToken('Table 1'), [
+  { productId: kebab.id, variantId: null, modifierIds: [], quantity: 1 },
+  { productId: lassi.id, variantId: null, modifierIds: [], quantity: 2 },
+]);
+
+const cooking = await order(tableToken('Table 2'), [
+  { productId: karahi.id, variantId: null, modifierIds: [garlicNaan.id], quantity: 1 },
+  { productId: naanPlain.id, variantId: null, modifierIds: [], quantity: 2 },
+]);
+const accepted = await api(`/orders/${cooking.id}/accept`, {
+  method: 'POST',
+  token,
+  body: { estimateMinutes: 14 },
+});
+for (const ticket of accepted.tickets) {
+  await api(`/operations/tickets/${ticket.id}/start`, { method: 'POST', token, body: {} });
+}
+
+const atThePass = await order(tableToken('Table 1'), [
+  { productId: biryani.id, variantId: null, modifierIds: [], quantity: 1 },
+]);
+const readyOrder = await api(`/orders/${atThePass.id}/accept`, {
+  method: 'POST',
+  token,
+  body: { estimateMinutes: 10 },
+});
+for (const ticket of readyOrder.tickets) {
+  await api(`/operations/tickets/${ticket.id}/ready`, { method: 'POST', token, body: {} });
+}
+
+await api(`/orders/${cooking.id}/refunds`, {
+  method: 'POST',
+  token,
+  body: { amount: '4.0000', reason: 'Guest says the naan arrived cold' },
+});
+await api(`/orders/${atThePass.id}/priority`, {
+  method: 'POST',
+  token,
+  body: { priority: 1, reason: 'Guest is in a hurry' },
+});
+
 console.log('\nDemo tenant ready.\n');
 console.log(`Management:  ${ADMIN}/sign-in`);
 console.log(`  email     ${email}`);
 console.log(`  password  ${PASSWORD}`);
 console.log(`  orders    ${ADMIN}/app/orders`);
+console.log(`  operations ${ADMIN}/app/operations`);
+console.log(`  kitchen   ${ADMIN}/app/kitchen`);
 for (const table of tables) console.log(`Guest ${table.name}: ${table.url}`);
 console.log('');
