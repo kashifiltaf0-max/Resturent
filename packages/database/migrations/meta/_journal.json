@@ -43,6 +43,13 @@
       "when": 1796224995995,
       "tag": "0005_restaurant_profile",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796294311367,
+      "tag": "0006_ordering_and_sessions",
+      "breakpoints": true
     }
   ]
 }

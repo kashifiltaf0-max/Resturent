@@ -11,6 +11,8 @@ import { BranchSelector } from './branch-selector';
 const navigation = [
   { href: '/app', label: 'Overview', permission: 'organization.read' },
   { href: '/app/restaurant', label: 'Restaurant', permission: 'restaurant.read' },
+  { href: '/app/orders', label: 'Orders', permission: 'order.read' },
+  { href: '/app/reviews', label: 'Reviews', permission: 'review.read' },
   { href: '/app/restaurant/menus', label: 'Menus', permission: 'menu.read' },
   { href: '/app/restaurant/categories', label: 'Categories', permission: 'product.read' },
   { href: '/app/restaurant/products', label: 'Products', permission: 'product.read' },

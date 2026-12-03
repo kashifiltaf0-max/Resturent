@@ -19,6 +19,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { AppError } from '../../platform/errors/app-error';
 import { formatMoney, parseMoney } from '../../platform/money';
+import { isOpenNowFor } from './opening-hours';
 import { hashToken } from '../../platform/auth/tokens';
 import type { MenuSnapshot } from './menus.service';
 
@@ -167,7 +168,7 @@ export async function publicRoutes(app: FastifyInstance): Promise<void> {
           id: scan.branch_id,
           name: scan.branch_name,
           city: scan.branch_city,
-          isOpenNow: isOpenNow(hours, branch?.timezone ?? 'UTC'),
+          isOpenNow: isOpenNowFor(hours, branch?.timezone ?? 'UTC'),
         },
         table: { id: scan.table_id, name: scan.table_name, code: scan.table_code },
         menu: {
@@ -206,29 +207,4 @@ export async function publicRoutes(app: FastifyInstance): Promise<void> {
       };
     },
   );
-}
-
-/** Same rule as the branch settings endpoint, evaluated against the branch's own clock. */
-function isOpenNow(
-  hours: {
-    dayOfWeek: number;
-    isClosed: boolean;
-    opensAt: string | null;
-    closesAt: string | null;
-  }[],
-  timezone: string,
-): boolean {
-  if (hours.length === 0) return false;
-  let now = new Date();
-  try {
-    now = new Date(now.toLocaleString('en-US', { timeZone: timezone }));
-  } catch {
-    // An unknown timezone falls back to UTC rather than failing the menu.
-  }
-  const day = hours.find((entry) => entry.dayOfWeek === now.getDay());
-  if (!day || day.isClosed || !day.opensAt || !day.closesAt) return false;
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const [openHour, openMinute] = day.opensAt.split(':').map(Number);
-  const [closeHour, closeMinute] = day.closesAt.split(':').map(Number);
-  return minutes >= openHour! * 60 + openMinute! && minutes < closeHour! * 60 + closeMinute!;
 }

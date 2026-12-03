@@ -25,4 +25,5 @@ export {
   type ServiceStatus,
 } from './health';
 export * from './catalog';
+export * from './ordering';
 export * from './platform';

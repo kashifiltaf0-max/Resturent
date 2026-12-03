@@ -36,6 +36,14 @@ const TENANT_TABLES = [
   'dining_tables',
   'table_qr_codes',
   'assets',
+  // M3: guest ordering. A guest has no account, but they are still bound to exactly one tenant for
+  // the duration of their request — the table token decides which one.
+  'dining_sessions',
+  'orders',
+  'order_items',
+  'order_item_modifiers',
+  'order_status_history',
+  'reviews',
 ];
 
 /**
@@ -71,11 +79,15 @@ describe('row-level security', () => {
         expect(Number(row!.policies), `${table} should have a policy`).toBeGreaterThan(0);
       }
 
-      // The two M2 history tables must also be append-only for the application role.
+      // History tables must be append-only for the application role: a published menu, a price and
+      // the trail of who moved an order are all evidence, and evidence that can be edited is not.
       const appendOnly = await database!.db.execute(sql`
         select table_name, privilege_type
         from information_schema.role_table_grants
-        where grantee = 'app_api' and table_name in ('menu_versions', 'product_price_history')
+        where grantee = 'app_api'
+          and table_name in (
+            'menu_versions', 'product_price_history', 'order_status_history', 'order_item_modifiers'
+          )
           and privilege_type in ('UPDATE', 'DELETE')
       `);
       const forbidden = (

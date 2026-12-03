@@ -41,6 +41,9 @@ describe('database foundation', () => {
     expect(rows.map((row) => row.routine_name)).toEqual([
       'auth_memberships_for_user',
       'current_organization_id',
+      'ensure_guest_session',
+      'guest_order_lookup',
+      'guest_table_context',
       'invitation_by_token',
       'published_menu_for_branch',
       'set_updated_at',
@@ -63,8 +66,8 @@ describe('database foundation', () => {
       sql`select count(*)::text as count from drizzle.__drizzle_migrations`,
     );
     // 0000 foundation, 0001 platform tables, 0002 auth lookups, 0003 catalogue/menu/floor,
-    // 0004 public menu lookups, 0005 restaurant profile fields.
-    expect(applied[0]?.count).toBe('6');
+    // 0004 public menu lookups, 0005 restaurant profile fields, 0006 guest ordering.
+    expect(applied[0]?.count).toBe('7');
   });
 
   it('answers ping for readiness checks', async () => {

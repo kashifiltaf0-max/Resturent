@@ -4,13 +4,15 @@ An integrated restaurant operating system: guests order from a QR code, kitchens
 display, managers run menus, stock and staff, and owners read the business — on one shared data
 foundation, with AI as an intelligence layer over real operational records.
 
-**Status: M2 complete — restaurant setup, menu and catalogue management.** On top of the M1 platform
-(authentication, organizations, restaurants, branches, memberships, invitations, RBAC, audit logging),
-a manager can now configure a restaurant profile, branch settings and opening hours, lay out seating
-areas and tables, issue a QR code per table, build categories, products, variants and modifiers, compose
-and **publish** a versioned menu, and read pricing back from the server before anything is written.
-Twenty-four management screens call the real API. The customer ordering loop (cart → order → kitchen)
-is next, tracked as **M2b**. See
+**Status: M2b complete — the customer ordering loop works end to end.** A guest scans the QR code on a
+table, lands on the restaurant's live menu, chooses portions and add-ons, sees a bill priced by the
+server, sends one order (and only one, however many times they tap), and watches it move from _placed_
+to _served_ over a server-sent event stream. Staff work the same orders from a live board. Underneath:
+M1 platform (authentication, organizations, restaurants, branches, memberships, RBAC, audit logging)
+and M2 (restaurant profile, branch settings and hours, seating areas and tables, per-table QR codes,
+categories, products, variants, modifiers, versioned menus, publishing, price history).
+
+Next: **M3 — payments and operations**. See
 [`docs/planning/IMPLEMENTATION_TRACKER.md`](docs/planning/IMPLEMENTATION_TRACKER.md).
 
 ## Quick start
@@ -24,7 +26,7 @@ pnpm dev          # API :4000 · guest app :3000 · management app :3001
 
 | URL                                | What                                          |
 | ---------------------------------- | --------------------------------------------- |
-| http://localhost:3000              | Guest app — foundation status page (M2b next) |
+| http://localhost:3000              | Guest app — scan-to-order entry page          |
 | http://localhost:3000/design       | Design system gallery (tokens + primitives)   |
 | http://localhost:3001              | Management app — setup, menus, products, team |
 | http://localhost:4000/docs         | API reference (OpenAPI, generated)            |
@@ -66,6 +68,8 @@ Rationale and alternatives: [`docs/engineering/TECH_STACK.md`](docs/engineering/
 | `pnpm test`                                                | Vitest across all workspaces              |
 | `pnpm db:migrate` / `db:generate` / `db:reset` / `db:seed` | Schema lifecycle                          |
 | `pnpm api:openapi`                                         | Regenerate `docs/api/openapi.json`        |
+| `node scripts/acceptance/seed-demo.mjs`                    | Seed a demo restaurant + table QR URLs    |
+| `node scripts/acceptance/live-m3.mjs`                      | 53-check acceptance run, QR to review     |
 
 ## Documentation
 
@@ -87,7 +91,7 @@ Foundation (M0) is complete and green. The three specifications that gated produ
 | Spec                                                               | Version | Content                                                       |
 | ------------------------------------------------------------------ | ------- | ------------------------------------------------------------- |
 | [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)         | v1.0    | Modules, boundaries, flows, API, tenancy/security, AI, events |
-| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)                 | v1.2    | 114-table target (36 live), RLS, ledgers, indexing, retention |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)                 | v1.3    | 114-table target (42 live), RLS, ledgers, indexing, retention |
 | [docs/DEVELOPMENT_MASTER_PLAN.md](docs/DEVELOPMENT_MASTER_PLAN.md) | v1.0    | M0–M7 with deliverables, acceptance criteria and gates        |
 
 Platform foundation (M1) is complete: a live end-to-end run covers register → organization →
@@ -95,12 +99,17 @@ restaurant → branch → invite → accept → access control, and tenant isola
 repository and the database (RLS) layer. How it works:
 [`docs/engineering/ACCESS_CONTROL.md`](docs/engineering/ACCESS_CONTROL.md).
 
-M2 is complete: 36 tables, 6 cross-tenant-safe functions, 4 append-only tables enforced by grants,
-**77 automated tests** (81 including the UI package) and **71 documented API paths**. Publishing freezes
-an immutable snapshot — a later price change does not rewrite what guests were already served — and
-every price change appends to `product_price_history`. The arithmetic (variant replaces base price,
+M2 is complete: 42 tables at the time of writing include the M2 catalogue, menus and floor; publishing
+freezes an immutable snapshot — a later price change does not rewrite what guests were already served —
+and every price change appends to `product_price_history`. The arithmetic (variant replaces base price,
 modifier deltas per unit, service charge, tax base) is proved by test rather than by eye.
 
-Not yet built, deliberately: dining sessions, cart, orders, kitchen display, payments, POS, promotions,
-inventory, and any screen in the guest app beyond the foundation page. Details:
-[`docs/engineering/AUDIT.md` §7](docs/engineering/AUDIT.md).
+M2b is complete: **42 tables, 9 cross-tenant-safe functions, 6 append-only tables enforced by grants,
+99 automated tests and 85 documented API paths**, plus a 53-check live acceptance run. A guest request
+carries no prices — the server re-resolves every line from the published snapshot and re-prices at
+checkout; a repeated submit returns the same order instead of a second one; scanning a retired table
+code fails closed; and an order's status reaches the guest's phone as an SSE frame, not a poll.
+
+Not yet built, deliberately: kitchen display with station routing, online payments, POS, promotions,
+inventory, review replies. The two deferred items inside M2b — kitchen tickets and a browser-level E2E
+run — are named with their reason in [`docs/engineering/AUDIT.md` §9](docs/engineering/AUDIT.md).

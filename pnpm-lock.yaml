@@ -114,6 +114,9 @@ importers:
 
   apps/customer-web:
     dependencies:
+      '@restaurant-os/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
       '@restaurant-os/design-tokens':
         specifier: workspace:*
         version: link:../../packages/design-tokens

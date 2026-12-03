@@ -20,26 +20,27 @@ implements it. Screens marked `—` are later or depend on the schema document.
 
 `M2` in the tables below means the **customer ordering loop**, which the plan tracks as **M2b** after
 the 2026-12-01 re-scope (restaurant setup and catalogue management shipped first, as M2). The screens
-that M2 did ship are listed in §"Prompt-2 restaurant and catalogue screens — built (M2)".
+that M2 shipped are listed in §"Prompt-2 restaurant and catalogue screens — built (M2)"; the ordering
+loop's screens are in §"Prompt-3 customer ordering screens — built (M2b)".
 
 ---
 
 ## Guest (no account required)
 
-| ID         | Screen                              | Route                             | Purpose                                                                                                   | M   | Stitch |
-| ---------- | ----------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------- | --- | ------ |
-| SCR-GST-01 | QR entry / session start            | `/t/[tableToken]`                 | Resolve restaurant, branch and table; recover or start a dining session; handle expired or disabled codes | M2  | 1      |
-| SCR-GST-02 | Digital menu                        | `/t/[tableToken]/menu`            | Browse categories, featured items, availability; the primary guest surface                                | M2  | 1      |
-| SCR-GST-03 | Menu search & filters               | `/t/[tableToken]/menu?q=`         | Find by name, filter by dietary/allergen/price                                                            | M2  | 2      |
-| SCR-GST-04 | Product detail sheet                | modal over menu                   | Photos, description, allergens, modifiers, portion sizes, add-ons                                         | M2  | 1      |
-| SCR-GST-05 | Cart & review                       | `/t/[tableToken]/cart`            | Quantities, notes, discounts, taxes, service charge, final payable amount                                 | M2  | 1      |
-| SCR-GST-06 | Checkout                            | `/t/[tableToken]/checkout`        | Order type, payment method, confirmation before submission                                                | M2  | 1      |
-| SCR-GST-07 | Payment status                      | `/t/[tableToken]/payment`         | Pending / succeeded / failed with retry — distinct from "order placed"                                    | M3  | 2      |
-| SCR-GST-08 | Order tracking                      | `/t/[tableToken]/order/[orderId]` | Received → confirmed → preparing → ready → served; estimate labelled as an estimate                       | M2  | 1      |
-| SCR-GST-09 | Feedback & rating                   | `/t/[tableToken]/feedback`        | Order-specific rating, food/service split, written review                                                 | M2  | 2      |
-| SCR-GST-10 | Restaurant info                     | `/t/[tableToken]/info`            | Address, hours, contact, allergen policy                                                                  | M2  | 3      |
-| SCR-GST-11 | Account & order history (optional)  | `/account`                        | Saved preferences and past orders, only if the guest opts in                                              | M3  | —      |
-| SCR-GST-12 | Session expired / table unavailable | state                             | Recovery path for stale QR codes; never a dead end                                                        | M2  | 2      |
+| ID         | Screen                              | Route                                    | Purpose                                                                                                   | M      | Stitch |
+| ---------- | ----------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------- | ------ | ------ |
+| SCR-GST-01 | QR entry / session start            | `/t/[tableToken]`                        | Resolve restaurant, branch and table; recover or start a dining session; handle expired or disabled codes | ✅ M2b | 1      |
+| SCR-GST-02 | Digital menu                        | `/t/[tableToken]/menu`                   | Browse categories, featured items, availability; the primary guest surface                                | ✅ M2b | 1      |
+| SCR-GST-03 | Menu search & filters               | `/t/[tableToken]/menu?q=`                | Find by name, filter by dietary/allergen/price                                                            | M2     | 2      |
+| SCR-GST-04 | Product detail sheet                | `/t/[tableToken]/item/[productId]`       | Photos, description, modifiers, portion sizes, add-ons — one full screen on a phone                       | ✅ M2b | 1      |
+| SCR-GST-05 | Cart & review                       | `/t/[tableToken]/cart`                   | Quantities, notes, taxes, service charge, final payable amount — every figure server-priced               | ✅ M2b | 1      |
+| SCR-GST-06 | Checkout                            | `/t/[tableToken]/checkout`               | Order type, kitchen note, confirmation before submission (payment is M3)                                  | ✅ M2b | 1      |
+| SCR-GST-07 | Payment status                      | `/t/[tableToken]/payment`                | Pending / succeeded / failed with retry — distinct from "order placed"                                    | M3     | 2      |
+| SCR-GST-08 | Order tracking                      | `/t/[tableToken]/order/[orderId]`        | Received → confirmed → preparing → ready → served, pushed over SSE; polling fallback is labelled          | ✅ M2b | 1      |
+| SCR-GST-09 | Feedback & rating                   | `/t/[tableToken]/order/[orderId]/review` | Order-specific rating, food/service split, complaint category, written review                             | ✅ M2b | 2      |
+| SCR-GST-10 | Restaurant info                     | `/t/[tableToken]/info`                   | Address, hours, contact, allergen policy                                                                  | M2     | 3      |
+| SCR-GST-11 | Account & order history (optional)  | `/account`                               | Saved preferences and past orders, only if the guest opts in                                              | M3     | —      |
+| SCR-GST-12 | Session expired / table unavailable | state                                    | Recovery path for stale QR codes; never a dead end — the header explains, the screens refuse to load      | ✅ M2b | 2      |
 
 ## Waiter / floor staff
 
@@ -208,6 +209,39 @@ _and_ rejected server-side when it is called anyway.
 Two screens in the inventory are intentionally **not** built yet: SCR-BRM-03's "86" availability board
 (the toggle exists on the product, the shift-level board belongs with M2b) and SCR-ORG-05's scheduled
 prices and bundles.
+
+---
+
+## Prompt-3 customer ordering screens — built (M2b)
+
+Ten guest screens and two staff screens, all calling the real API — no mocked data path anywhere.
+Guest screens live in `apps/customer-web` under `/t/[token]`, so the table context survives navigation
+and a reload; the basket is browser state bound to that token and every price shown is the server's.
+
+**Design note, stated plainly:** these screens were hand-built on `@restaurant-os/ui`. Google Stitch
+could not be driven from this environment (see `docs/design/STITCH_MCP.md` and `AUDIT.md` §B3), so no
+generated design assets exist and none are claimed.
+
+| #   | Screen                 | Route                               | Notes                                                                                                    |
+| --- | ---------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 1   | Restaurant landing     | `/t/[token]`                        | Restaurant, branch, table, open/closed badge, in-progress orders, one tap to the menu                    |
+| 2   | Menu with categories   | `/t/[token]/menu`                   | Sticky category strip, prices beside names, sold-out badges, one-tap add for items without choices       |
+| 3   | Product detail         | `/t/[token]/item/[productId]`       | Photo, description, "from" price for variant items                                                       |
+| 4   | Modifier selection     | same route, options section         | Portion radios, required/optional groups with min/max enforced client-side and again server-side         |
+| 5   | Cart                   | `/t/[token]/cart`                   | Quantity steppers, per-line remove, live server quote with service charge and tax lines                  |
+| 6   | Checkout               | `/t/[token]/checkout`               | Full review, kitchen note, one submit button; idempotency key pinned per attempt                         |
+| 7   | Order confirmation     | `/t/[token]/order/[orderId]`        | "Sent to the kitchen", order number, itemised bill, live indicator                                       |
+| 8   | Live order tracking    | same route                          | SSE `snapshot`/`status` frames, vertical timeline, `aria-live` announcements, polling fallback           |
+| 9   | Order history          | `/t/[token]/orders`                 | Every order in this sitting, newest first, each row opens its tracker                                    |
+| 10  | Review submission      | `/t/[token]/order/[orderId]/review` | Overall rating in one tap, optional food/service/category/comment; offered only once the order is served |
+| 11  | Staff live order board | `/app/orders`                       | The single next action per ticket, 15 s self-refresh, cancel behind its own permission and a reason      |
+| 12  | Staff order detail     | `/app/orders/[orderId]`             | Items, money breakdown, history, next action, cancel with reason                                         |
+| 13  | Staff review list      | `/app/reviews`                      | Average, count, ratings and comments beside the order they belong to (read-only in M2b)                  |
+
+The inventory's SCR-GST-03 (menu search/filters), SCR-GST-07 (payment status), SCR-GST-10 (restaurant
+info) and SCR-GST-11 (guest account) are **not** built. Search is unnecessary for a single-menu
+restaurant at this size, payment is M3, and a guest account contradicts the no-sign-in premise of QR
+ordering.
 
 ---
 

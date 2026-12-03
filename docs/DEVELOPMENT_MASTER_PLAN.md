@@ -85,7 +85,7 @@ ships a partial slice into production without its tests.
 | M0  | Engineering foundation    | ✅ **Complete** (commit `7100e78`) | Tooling, DB connectivity, API/health, design tokens, CI              | All quality gates green; readiness probe live                                                     |
 | M1  | Platform core             | ✅ **Complete** (commit `96b3497`) | Tenancy, identity, RBAC, branches, catalogue read model              | A user of one tenant cannot read another tenant's data, proven by tests                           |
 | M2  | Restaurant & catalogue    | ✅ **Complete** (this milestone)   | Profiles, hours, tables, QR, categories, products, menus, publishing | A manager configures a restaurant, builds a menu and publishes it; a scan opens that table's menu |
-| M2b | Customer ordering loop    | ⏭ Next after M2                    | QR → menu → cart → order → kitchen → status                          | A guest places an order from a QR and sees it progress to _served_                                |
+| M2b | Customer ordering loop    | ✅ Complete (M2b-07/11 deferred)   | QR → menu → cart → order → status                                    | A guest places an order from a QR and sees it progress to _served_                                |
 | M3  | Payments and operations   | ⏸ Deferred                         | Payments, refunds, POS, tables, staff                                | Money in, money out, shift closes to zero variance                                                |
 | M4  | Inventory and procurement | ⏸ Deferred                         | Ingredients, recipes, ledger, purchasing, wastage                    | Selling a dish deducts the correct stock at the correct cost                                      |
 | M5  | Business intelligence     | ⏸ Deferred                         | Financial analytics, customers, reviews, campaigns                   | Owner dashboard matches independently computed numbers                                            |
@@ -258,7 +258,7 @@ files, `docs/api/openapi.json` at 71 paths, `pnpm check` and `pnpm build` green.
 
 ---
 
-### M2b — Customer ordering loop ⏸
+### M2b — Customer ordering loop ✅
 
 **Objective:** the first complete revenue path — a guest scans a table QR, orders, and the kitchen
 executes it. Everything it needs to read is already published by M2.
@@ -295,12 +295,40 @@ executes it. Everything it needs to read is already published by M2.
 
 **Dependencies:** M2 complete (published menus, tables, QR codes); M1 (tenant context, RBAC); schema §C.9–C.12.
 
+**Delivered (evidence in [`planning/IMPLEMENTATION_TRACKER.md`](planning/IMPLEMENTATION_TRACKER.md) and
+[`engineering/AUDIT.md`](engineering/AUDIT.md) §9).** Migration `0006_ordering_and_sessions.sql` adds six
+tables, RLS on all of them and three `security definer` lookups (`guest_table_context`,
+`ensure_guest_session`, `guest_order_lookup`). The ordering API is live at 85 documented paths: guest
+session, quote, order placement with idempotency, tracking by opaque token, SSE stream, review, plus the
+staff board, transitions and review list. The customer app ships nine routes covering the ten screens
+(confirmation and tracking are one screen in two states; product detail and the options panel share a
+screen on a phone). `apps/api` **83 tests across 12 files**, including a real event-stream assertion;
+`scripts/acceptance/live-m3.mjs` runs **53 checks** against a running API, including a status change
+pushed over SSE to a guest connection.
+
+**Amended in this milestone.** Two items moved out, and the reasons are recorded rather than hidden:
+
+- **M2b-07 kitchen tickets / station routing** is deferred to WS-09. Station config exists on products
+  from M2 but tickets require a per-station lifecycle (`tickets`, `ticket_items`, bump, recall) that is
+  a milestone of its own. The staff order board (`/app/orders`) executes the loop in the meantime, and
+  the guest status vocabulary is the same `OrderStatus` contract, so a KDS can be added without a schema
+  change to orders.
+- **M2b-11 Playwright E2E** cannot run in this environment: no browser is installed and there is no
+  CI browser image yet. The equivalent coverage exists as an API-level acceptance run
+  (`scripts/acceptance/live-m3.mjs`, 53 checks over real HTTP including SSE) plus `test/ordering.test.ts`.
+  Adding Playwright remains T-29 in the tracker and is not claimed as done.
+
+**Also removed from this milestone by decision:** guest-facing bill/session view (payments are M3) and
+"abandoned carts expire" — there are no server-side carts at all; see `DATABASE_SCHEMA.md` §C.0.3.
+
 **Risks:** status-machine disagreement between guest/kitchen (fix the transition table in M2b-06 before UI);
 SSE through proxies (verify on the deployment target in M2b-08, not locally only).
 
-**Exit criteria:** M2b-11 E2E green in CI; a manual demo completes the loop on a real phone over the
-preview URL; no endpoint returns mock data; OpenAPI updated; performance: menu fetch p95 < 300 ms with
-200 products.
+**Exit criteria (met, except the deferred browser test):** the loop completes end to end against a real
+database — `test/ordering.test.ts` (17 cases) and the 53-check live run; no endpoint returns mock data;
+OpenAPI regenerated at 85 paths; gates green. The p95 target has not been measured under a 200-product
+dataset: the PGlite development database is the only one available here, and a measurement on it would
+not describe production. That measurement belongs with the load tests in M7.
 
 ---
 

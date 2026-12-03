@@ -17,6 +17,8 @@ import { healthRoutes } from './modules/health/health.routes';
 import { memberRoutes } from './modules/members/members.routes';
 import { menuRoutes } from './modules/menus/menus.routes';
 import { publicRoutes } from './modules/menus/public.routes';
+import { guestOrderRoutes } from './modules/orders/guest.routes';
+import { orderRoutes } from './modules/orders/orders.routes';
 import { organizationRoutes } from './modules/organizations/organizations.routes';
 import { restaurantRoutes } from './modules/restaurants/restaurants.routes';
 import { roleRoutes } from './modules/roles/roles.routes';
@@ -149,6 +151,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     'floor',
     'assets',
     'public',
+    'orders',
+    'guestOrders',
   ];
 
   await app.register(
@@ -171,6 +175,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       await versioned.register(floorRoutes);
       await versioned.register(assetRoutes);
       await versioned.register(publicRoutes);
+
+      // M3: guest ordering. `guestOrderRoutes` takes a table token instead of a session — a diner has
+      // no account — while `orderRoutes` is the staff board that moves an order along.
+      await versioned.register(guestOrderRoutes);
+      await versioned.register(orderRoutes);
 
       versioned.get(
         '/',

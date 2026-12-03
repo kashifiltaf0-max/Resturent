@@ -182,4 +182,32 @@ describe('tenant isolation', () => {
       await close();
     }
   });
+
+  it('refuses a second organization with the same address', async () => {
+    const { app, close } = await buildTestApp();
+    try {
+      const owner = await registerUser(app, `slug-clash-${Date.now()}@example.test`);
+      const auth = { authorization: `Bearer ${owner.accessToken}` };
+
+      const first = await app.inject({
+        method: 'POST',
+        url: '/api/v1/organizations',
+        headers: auth,
+        payload: { name: 'Ember Group' },
+      });
+      expect(first.statusCode).toBe(201);
+
+      const second = await app.inject({
+        method: 'POST',
+        url: '/api/v1/organizations',
+        headers: auth,
+        payload: { name: 'Ember Group' },
+      });
+      // A duplicate is a conflict the caller can fix, not a server error.
+      expect(second.statusCode).toBe(409);
+      expect(second.json().error.message).toContain('already taken');
+    } finally {
+      await close();
+    }
+  });
 });

@@ -110,7 +110,7 @@ from those documents, and inventing them would have produced migrations destined
 | Document                                                         | Version | Content                                                                                                                                    |
 | ---------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | [`../SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md)         | v1.0    | 29 modules, boundary rules, 10 end-to-end flows, API architecture, tenancy/security, AI design, event envelope, offline matrix, deployment |
-| [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md)                 | v1.2    | 114-table target (36 implemented), ER diagrams, ledgers and snapshots, indexing, RLS, transaction boundaries, retention                    |
+| [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md)                 | v1.3    | 114-table target (42 implemented), ER diagrams, ledgers and snapshots, indexing, RLS, transaction boundaries, retention                    |
 | [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) | v1.0    | 21 workstreams, M0–M7 with deliverables and acceptance criteria, quality gates, risks, change control                                      |
 
 **Impact:** the foundation migration remains intentionally empty of product tables — still correct,
@@ -152,6 +152,11 @@ Redis, WebSockets and the event transport are approved but unused by any current
 them now would add infrastructure with no consumer — explicitly ruled out by the task
 ("do not create unnecessary infrastructure"). Deferred to M2 (realtime) and M3+ (Redis), tracked in
 the tracker as `INF-06`/`INF-07`.
+
+**Update at M2b:** realtime shipped as **SSE** with an in-process fan-out (ADR-0007), and no new
+infrastructure was required — Fastify streams, and the browser's `EventSource` reconnects by itself.
+Redis, WebSockets and a queue are still not installed; the transactional outbox is written on every
+order event and consumed by nothing yet, which is where cross-instance delivery will come from.
 
 ---
 
@@ -290,3 +295,75 @@ Executed against the running stack (API on `:4000` over the embedded PGlite data
 - The guest app is untouched: a scan is served by the public JSON API, and the guest screen lands with M2b.
 - Promotions, scheduled publishing and floor-plan geometry are still target-only in the schema document.
 - Assets are served from local disk; object storage arrives with the deployment milestone.
+
+## 9. M2b verification — customer ordering loop (QR to confirmation)
+
+Executed against the running stack: API on `:4000` over the embedded PGlite database (reset and migrated
+from `0001` to `0006`), guest app on `:3000`, management app on `:3001`, both proxying `/api/v1`.
+
+**Automated**
+
+| Check                        | Command                                     | Result                                                                     |
+| ---------------------------- | ------------------------------------------- | -------------------------------------------------------------------------- |
+| Full gate                    | `pnpm check`                                | format, lint, 8 typechecks, **99 tests** — all green                       |
+| Build                        | `pnpm build`                                | API bundle + 2 Next builds: **34 management routes**, **11 guest routes**  |
+| API suite                    | `pnpm --filter @restaurant-os/api test`     | 12 files, **83 tests**                                                     |
+| Ordering behaviour           | `apps/api/test/ordering.test.ts`            | **17 tests** — pricing, idempotency, status machine, reviews, permissions  |
+| Tenant isolation, all tables | `apps/api/test/rls.test.ts`                 | **35 tenant tables** including the six from `0006`                         |
+| Append-only grants           | `apps/api/test/rls.test.ts`                 | no UPDATE/DELETE on the **six** history tables, including the two new ones |
+| Seed permission matrix       | `packages/database/test/seeds.test.ts`      | owner 36 · administrator 33 · manager 25 · staff 10                        |
+| Migrations replay            | `packages/database/test/migrations.test.ts` | 7 migrations, 9 functions                                                  |
+| OpenAPI                      | `pnpm api:openapi`                          | **85 documented paths**                                                    |
+| Duplicate organization       | `apps/api/test/tenancy.test.ts`             | second slug → `409`, not `500`                                             |
+
+**Live acceptance run — `node scripts/acceptance/live-m3.mjs`, 53 checks, all passing**
+
+| Scenario                                                                 | Expected                                                                  | Observed    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ----------- |
+| Register → organization → switch → restaurant → branch → catalogue       | `201`s, menu published                                                    | as expected |
+| Publish, branch settings 10% service charge, seven days of hours         | menu v1, `0.100000`, 7 rows                                               | as expected |
+| Scan the table code                                                      | restaurant + branch + table + session id                                  | exact       |
+| Scan the same code again                                                 | same session joined, not a second one                                     | same id     |
+| Guest menu                                                               | published price 10.5000, required group flagged                           | exact       |
+| Quote 2 × (Full 18.0000 + Garlic naan 2.5000)                            | unit 20.5000 · subtotal 41.0000 · SC 4.1000 · VAT 7.2160 · total 52.3160  | exact       |
+| Quote with the required group missing                                    | `422` naming the group                                                    | `422`       |
+| Place order                                                              | `201`, total = quoted total, tracking token once                          | exact       |
+| Repeat the same idempotency key                                          | same order id, `x-idempotent-replay: true`, no token re-issued            | exact       |
+| `GET /public/orders/:trackingToken/stream`                               | `text/event-stream`, `x-accel-buffering: no`, `snapshot` frame on connect | exact       |
+| Staff `POST /orders/:id/status {confirmed}` while the guest is connected | `status` frame pushed to the guest within a second                        | pushed      |
+| Staff move preparing → ready → served                                    | `200`s, history rows, guest status converges                              | exact       |
+| Guest review after service                                               | `201`; a second review → `409`                                            | exact       |
+| Staff tries to cancel                                                    | `403` — `order.cancel` is not in the staff role                           | `403`       |
+| Owner cancels without a reason                                           | `422`                                                                     | `422`       |
+| Re-issue the table QR code                                               | old code → `404`, new code → `200`                                        | exact       |
+| Unknown tracking token                                                   | `404`                                                                     | `404`       |
+| Branch board, summary, review list                                       | orders, counts and the review with its order number                       | exact       |
+
+**Acceptance criterion (Prompt 3).** _A customer completes a real order from QR scan to confirmation, and
+the order is correctly stored and associated with the correct restaurant, branch and table._ Met: the
+live run above places the order through the same public endpoints the guest app calls, and asserts the
+order's restaurant/branch/table/session through the staff API in the same run. The guest screens consume
+those endpoints unchanged — `scripts/acceptance/seed-demo.mjs` prints a working table URL for a click-
+through, and the guest routes are asserted to render (`/t/<token>` → `200` through the Next proxy).
+
+**Deliberate gaps, stated rather than implied**
+
+- **Kitchen display (M2b-07)** is not built: station routing needs its own ticket lifecycle. The staff
+  order board replaces it for this milestone and shows the same status vocabulary.
+- **Browser-level E2E (M2b-11)** is not built: no browser runtime exists in this environment. Coverage
+  is API-level (53 live checks + 17 unit-level ordering cases); Playwright stays open as T-29.
+- **Payments** are M3. The checkout screen says plainly that nothing is charged in the app.
+- **Realtime** is in-process fan-out plus a 10 s convergence poll (ADR-0007). A second API instance
+  would not see another instance's emits until the poll; the outbox is written and unconsumed, which is
+  where cross-instance delivery will come from.
+
+**Environment note (cost an hour, recorded so it costs nothing next time).** The database CLI resolves
+`PGLITE_DATA_DIR` relative to its own working directory (`packages/database`) when run through
+`pnpm db:migrate`, while the API reads `apps/api/.env` and resolves the same relative path against
+`apps/api`. The two disagreed and the API started against an empty database. Migrating with an absolute
+path fixes it:
+
+```bash
+PGLITE_DATA_DIR=$PWD/apps/api/.data/pglite pnpm db:migrate
+PGLITE_DATA_DIR=$PWD/apps/api/.data/pglite pnpm db:seed
+```

@@ -2,7 +2,8 @@
 
 **Document type:** database specification (PostgreSQL)
 **Product:** ServeMind — Restaurant OS
-**Version:** 1.2 — M2 implemented (catalogue, menus, floor, QR, assets) alongside the target model
+**Version:** 1.3 — M3 implemented (guest ordering, dining sessions, order history, reviews) alongside the
+target model
 **Status:** Approved for implementation
 **Inputs:** [`PRD.md`](PRD.md), [`SYSTEM_ARCHITECTURE.md`](SYSTEM_ARCHITECTURE.md)
 
@@ -110,10 +111,10 @@ column and the trigger.
 
 ### C.0 Implementation status
 
-**36 of the 114 tables exist today: 17 from M1 (migration `0001_platform_foundation`) and 19 from M2
-(migration `0003_catalog_menus_and_floor`).** This document remains the target model for the full
-product; where the two differ, the difference is deliberate and recorded here so the doc never drifts
-into fiction.
+**42 of the 114 tables exist today: 17 from M1 (migration `0001_platform_foundation`), 19 from M2
+(migration `0003_catalog_menus_and_floor`) and 6 from M3 (migration `0006_ordering_and_sessions`).**
+This document remains the target model for the full product; where the two differ, the difference is
+deliberate and recorded here so the doc never drifts into fiction.
 
 #### C.0.1 M1 — platform foundation (`0001`, `0002`, `0005`)
 
@@ -156,21 +157,24 @@ into fiction.
 
 **Row-level security** is enabled _and forced_ on every tenant-owned table — 10 from M1
 (`organizations`, `organization_settings`, `restaurants`, `branches`, `memberships`,
-`user_role_assignments`, `invitations`, `roles`, `audit_logs`, `outbox_events`) and all 19 from M2.
+`user_role_assignments`, `invitations`, `roles`, `audit_logs`, `outbox_events`), all 19 from M2 and all
+6 from M3 (35 in total, asserted table-by-table in `apps/api/test/rls.test.ts`). A guest request is no
+exception: the table token resolves to exactly one organization, and that organization is bound with
+`set_config` before any query runs.
 The policy reads `app.current_organization_id()` from the session variable `app.organization_id`, so a
 query that forgets a `where organization_id = ...` clause returns zero rows instead of another
 tenant's rows. `users`, `user_profiles`, `sessions`, `password_reset_tokens`, `permissions` and
 `role_permissions` are intentionally global: they are either platform-wide catalogues or belong to a
 person rather than a tenant, and are only ever reached through a membership check.
 
-**Four tables are append-only for the application role.** `audit_logs`, `outbox_events`,
-`menu_versions` and `product_price_history` are granted `select`/`insert` only: no `update`, no
-`delete`. History that can be rewritten is not history. Because migrations
+**Six tables are append-only for the application role.** `audit_logs`, `outbox_events`,
+`menu_versions`, `product_price_history`, `order_status_history` and `order_item_modifiers` are granted
+`select`/`insert` only: no `update`, no `delete`. History that can be rewritten is not history. Because migrations
 `GRANT ... ON ALL TABLES` as they add tables, **every new migration must re-apply the revoke** — see
 `test/rls.test.ts`, which asserts the grants through `information_schema.role_table_grants` so a
 missing revoke fails the build rather than the audit.
 
-**Six functions** live in schema `app`:
+**Nine functions** live in schema `app`:
 
 | Function                              | Added | Why it must cross tenants                                     |
 | ------------------------------------- | ----- | ------------------------------------------------------------- |
@@ -180,18 +184,54 @@ missing revoke fails the build rather than the audit.
 | `app.invitation_by_token(text)`       | 0002  | An invitation link is opened by someone not signed in yet     |
 | `app.table_qr_by_token(text)`         | 0004  | A guest scans a table code with no session, in any tenant     |
 | `app.published_menu_for_branch(uuid)` | 0004  | A guest reads the published snapshot with no session          |
+| `app.guest_table_context(text,int)`   | 0006  | A scan resolves restaurant, branch, table and open session    |
+| `app.ensure_guest_session(text,int)`  | 0006  | Opens or joins the dining session for a scanned table         |
+| `app.guest_order_lookup(text)`        | 0006  | A tracking token resolves to its order before a tenant exists |
 
 The four `security definer` lookups pin `search_path`, return only the columns the caller needs, and
 never accept an `organization_id` from the caller — the tenant is derived from the token or the
 membership row itself.
 
 **Seeded access control.** `seeds/0001_access_control.sql` seeds 21 M1 permissions;
-`seeds/0002_catalog_permissions.sql` adds 11 catalogue/menu/floor permissions for 32 total. System
-role grants: **owner 32, administrator 29, manager 21, staff 8** — asserted in
-`packages/database/test/seeds.test.ts`, because a role that quietly gains a permission changes who can
-edit prices.
+`seeds/0002_catalog_permissions.sql` adds 11 catalogue/menu/floor permissions;
+`seeds/0003_order_permissions.sql` adds 4 ordering permissions (`order.read`, `order.update_status`,
+`order.cancel`, `review.read`) for **36 total**. System role grants: **owner 36, administrator 33,
+manager 25, staff 10** — asserted in `packages/database/test/seeds.test.ts`, because a role that quietly
+gains a permission changes who can edit prices or cancel a ticket. Staff may move an order along its
+path but **not** cancel it: cancellation is a money decision and holds its own permission.
 
-### C.0.3 Creation order and deferred foreign keys
+#### C.0.3 M3 — guest ordering and dining sessions (`0006`)
+
+| Table                  | Purpose                                                                                         | Deliberate difference from the target model                                            |
+| ---------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `dining_sessions`      | One sitting at one table: opened by the first scan, joined by every later scan, idle-expired    | Target model keys sessions to a customer; M3 does not know who the guest is            |
+| `orders`               | The ticket: totals, status, channel, session, table, per-branch `order_number`, idempotency key | `tracking_token_hash` added — the guest's handle on the order is a hashed opaque token |
+| `order_items`          | Line snapshots (`product_name`, `variant_name`, `unit_price`, tax) captured at order time       | —                                                                                      |
+| `order_item_modifiers` | Chosen options with their `price_delta` snapshot                                                | Append-only                                                                            |
+| `order_status_history` | Every transition, who made it, from→to, and the reason                                          | Append-only; `actor_type` records `guest`/`staff`/`system`                             |
+| `reviews`              | One review per order: overall, food, service, comment, complaint category                       | `is_public` defaults to false — publishing reviews waits for the guest-site milestone  |
+
+**What M3 deliberately did not build.** The target model has `carts` and `cart_items` (§C.10). They are
+not implemented: the basket is client state bound to the dining session, re-priced by the server at
+quote and at checkout. A cart row that expires is a row that needs a sweeper and can still disagree
+with the menu; a quote cannot. If a server-side cart is ever needed (multi-device basket hand-off), it
+gets built then, with its own expiry policy.
+
+**Constraints the schema carries instead of the application:**
+
+- `orders (organization_id, idempotency_key)` is unique, so a retried submit cannot create a second
+  order. The duplicate is resolved by returning the original row, not by inserting again.
+- `orders (branch_id, order_number)` is unique and the number is allocated under
+  `select … for update` on the branch row, so two waiters ringing up at once cannot collide.
+- `order_status_history` has a foreign key to `orders` with `on delete cascade` but the table itself is
+  append-only for `app_api`, so a cancelled order keeps its trail.
+- Money is `numeric(14,4)`, rates `numeric(9,6)`, and every total stored on the order is the one the
+  server computed — the API has no field for a client-supplied price.
+
+**Duplicate-organization guard.** `organizations.slug` is unique; the API checks before inserting and
+answers `409` with the offending address rather than letting the unique index surface as a `500`.
+
+### C.0.4 Creation order and deferred foreign keys
 
 Tables below are declared in dependency order so the file can be applied top to bottom, with four
 deliberate exceptions where a child references a table defined later in the document. Those constraints

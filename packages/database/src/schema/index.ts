@@ -3,7 +3,8 @@
  *
  * Every table here is generated from, and must match, `docs/DATABASE_SCHEMA.md`. M1 (platform core)
  * ships tenancy, identity, access control, audit and the outbox; M2 adds the catalogue, menus,
- * published menu versions, per-branch overrides, the floor (areas, tables, QR codes) and assets. The
+ * published menu versions, per-branch overrides, the floor (areas, tables, QR codes) and assets; M3
+ * adds guest ordering (dining sessions, orders, their history and reviews). The
  * remaining domain tables arrive with the milestones that use them (see
  * `docs/DEVELOPMENT_MASTER_PLAN.md` §5).
  *
@@ -44,6 +45,14 @@ export {
   menuVersions,
   productPriceHistory,
 } from './menus';
+export {
+  diningSessions,
+  orderItemModifiers,
+  orderItems,
+  orderStatusHistory,
+  orders,
+  reviews,
+} from './ordering';
 export {
   assets,
   branchOperatingHours,

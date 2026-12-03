@@ -83,8 +83,20 @@ Rules:
 (git-ignored; the path is relative to the API process). It survives restarts, supports the same
 migrations, constraints and SQL.
 
-One gotcha: an already-running API process keeps its handle on the old data directory after
-`pnpm db:reset`. Restart the API after a reset, or you will write into a database nothing can read.
+Two gotchas, both of which have cost real debugging time:
+
+1. **The database CLI resolves the path from its own working directory.** `pnpm db:migrate` runs in
+   `packages/database`, while the API runs in `apps/api` and reads `apps/api/.env`. With
+   `PGLITE_DATA_DIR=.data/pglite` in that file, the two resolve to _different_ directories and the API
+   starts against an empty database (`relation "app.users" does not exist`). Pass an absolute path:
+
+   ```bash
+   PGLITE_DATA_DIR=$PWD/apps/api/.data/pglite pnpm db:migrate
+   PGLITE_DATA_DIR=$PWD/apps/api/.data/pglite pnpm db:seed
+   ```
+
+2. **An already-running API process keeps its handle on the old data directory** after `pnpm db:reset`.
+   Restart the API after a reset, or you will write into a database nothing can read.
 
 ```bash
 pnpm db:migrate                     # apply pending migrations

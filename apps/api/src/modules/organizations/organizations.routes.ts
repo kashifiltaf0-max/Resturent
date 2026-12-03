@@ -69,6 +69,20 @@ export async function organizationRoutes(app: FastifyInstance): Promise<void> {
       };
 
       const slug = body.slug ?? slugify(body.name);
+
+      // Slugs are the public part of the tenant's address, so they are unique. Checking first turns a
+      // duplicate into a sentence the caller can act on instead of a 500 from the unique index.
+      const [taken] = await app
+        .database!.db.select({ id: organizations.id })
+        .from(organizations)
+        .where(eq(organizations.slug, slug))
+        .limit(1);
+      if (taken) {
+        throw AppError.conflict(
+          `The address "${slug}" is already taken. Choose a different name or provide a slug.`,
+        );
+      }
+
       const created = await createOrganizationForUser(app.database!, {
         userId: auth.userId,
         email: '',

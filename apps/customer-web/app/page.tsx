@@ -1,104 +1,57 @@
-import {
-  Badge,
-  buttonStyles,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@restaurant-os/ui';
+import { buttonStyles } from '@restaurant-os/ui';
 import Link from 'next/link';
 
-const foundation = [
-  {
-    title: 'Product documentation',
-    body: 'The PRD and engineering specifications live in docs/ and are reviewed like code.',
-  },
-  {
-    title: 'Database foundation',
-    body: 'PostgreSQL with versioned migrations, applied identically locally, in CI and in production.',
-  },
-  {
-    title: 'API service',
-    body: 'Typed HTTP contract, generated OpenAPI reference and health probes, running as a modular monolith.',
-  },
-];
-
-const queued = [
-  'M1 — accounts, organizations, branches and permissions',
-  'M2 — table QR codes, digital menu, cart and kitchen display',
-  'M3 — payments, POS and table management',
-];
-
+/**
+ * The guest app's front door.
+ *
+ * A guest never arrives here on purpose — they scan the code on their table and land under
+ * `/t/<token>`. This page exists for two real cases: someone opened the site by hand, and someone
+ * needs to be told what to do when their code did not work.
+ */
 export default function GuestHomePage() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-12 px-6 py-16">
-      <header className="flex items-center justify-between">
-        <span className="flex items-center gap-2 text-body-lg font-semibold tracking-tight">
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-8 px-6 py-12">
+      <header className="flex flex-col gap-3">
+        <span className="flex items-center gap-2 text-body-sm font-semibold tracking-tight text-content-secondary">
           <span className="size-2.5 rounded-full bg-ember-500" aria-hidden="true" />
           ServeMind
         </span>
-        <Badge tone="neutral">Guest surface · foundation</Badge>
+        <h1 className="text-heading-lg font-semibold tracking-tight">Order from your table</h1>
+        <p className="text-body-sm text-content-secondary">
+          Scan the QR code on your table to see the menu and send your order straight to the
+          kitchen.
+        </p>
       </header>
 
-      <section className="flex flex-col gap-5">
-        <Badge tone="brand">Repository foundation ready</Badge>
-        <h1 className="max-w-3xl text-balance text-display font-semibold tracking-tight">
-          The guest experience, built on a foundation that can carry the whole restaurant.
-        </h1>
-        <p className="max-w-2xl text-body-lg text-content-secondary">
-          This build contains no product features yet, by design. It proves the environment: design
-          tokens, a shared component library, a versioned database, a typed API and automated checks
-          — so the first screens and modules land on solid ground.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Link href="/design" className={buttonStyles({ size: 'lg' })}>
-            Design system
-          </Link>
-          <Link href="/docs" className={buttonStyles({ size: 'lg', variant: 'secondary' })}>
-            API reference
-          </Link>
-          <Link href="/health" className={buttonStyles({ size: 'lg', variant: 'ghost' })}>
-            Health probe
-          </Link>
-        </div>
-      </section>
-
-      <section className="grid gap-4 sm:grid-cols-3">
-        {foundation.map((item) => (
-          <Card key={item.title}>
-            <CardHeader>
-              <CardTitle>{item.title}</CardTitle>
-              <CardDescription>{item.body}</CardDescription>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <Badge tone="success">In place</Badge>
-            </CardContent>
-          </Card>
+      <ol className="flex flex-col gap-3">
+        {[
+          ['Scan', 'Open the camera on your phone and point it at the code on the table.'],
+          ['Choose', 'Browse the menu, pick your options and build your basket.'],
+          ['Send', 'Review the total — service charge and tax included — and place the order.'],
+          ['Track', 'Watch the order move from received to served, without asking anyone.'],
+        ].map(([title, body], index) => (
+          <li key={title} className="flex gap-3">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-surface-sunken text-caption font-semibold">
+              {index + 1}
+            </span>
+            <div>
+              <p className="text-body-sm font-medium">{title}</p>
+              <p className="text-caption text-content-muted">{body}</p>
+            </div>
+          </li>
         ))}
-      </section>
+      </ol>
 
-      <section className="rounded-lg border border-border-subtle bg-surface-sunken p-6">
-        <h2 className="text-heading-sm font-semibold">Queued next</h2>
-        <ul className="mt-3 flex flex-col gap-2 text-body-sm text-content-secondary">
-          {queued.map((item) => (
-            <li key={item} className="flex gap-2">
-              <span
-                aria-hidden="true"
-                className="mt-2 size-1.5 shrink-0 rounded-full bg-ember-400"
-              />
-              {item}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="rounded-lg border border-border-subtle bg-surface-raised px-4 py-3">
+        <p className="text-body-sm font-medium">Code not working?</p>
+        <p className="mt-1 text-body-sm text-content-muted">
+          Codes are retired when a table is re-printed. Ask a member of staff for the current one.
+        </p>
+      </div>
 
-      <footer className="mt-auto flex flex-col gap-1 border-t border-border-subtle pt-6 text-caption text-content-muted">
-        <span>ServeMind guest app · Next.js, Tailwind v4, shared design tokens.</span>
-        <span>
-          Menus and ordering arrive in milestone M2. Nothing on this page calls a business API.
-        </span>
-      </footer>
+      <Link href="/design" className={buttonStyles({ variant: 'ghost', size: 'sm' })}>
+        Design system reference
+      </Link>
     </main>
   );
 }

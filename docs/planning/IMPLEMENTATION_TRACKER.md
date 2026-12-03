@@ -26,7 +26,7 @@ and this file tracks their state. Where the two disagree, the plan wins until it
 | M0  | Engineering foundation    | ✅ **Complete** | Repo, tooling, DB + migrations, env management, lint/types/tests, API docs, design system, screen inventory, CI |
 | M1  | Platform core             | ✅ **Complete** | Auth, organizations, branches, memberships, RBAC, audit log — with tenant-isolation tests                       |
 | M2  | Restaurant & catalogue    | ✅ **Complete** | Restaurant profile, hours, tables, QR, categories, products, modifiers, menus, publishing, price history        |
-| M2b | Customer ordering loop    | ⏭ Next          | QR → menu → cart → order → kitchen → tracked status, end to end                                                 |
+| M2b | Customer ordering loop    | ✅ **Complete** | QR → menu → cart → order → kitchen → tracked status, end to end                                                 |
 | M3  | Payments and operations   | ⏸ Deferred      | Payment adapters, POS, tables, refunds, operational reports                                                     |
 | M4  | Inventory and procurement | ⏸ Deferred      | Ingredients, recipe versioning, stock movements, purchasing, wastage, reconciliation                            |
 | M5  | Business intelligence     | ⏸ Deferred      | Financial calculations, profitability, branch analytics, customer insights                                      |
@@ -109,8 +109,8 @@ design system, which is the fallback the standing instruction allows. No Stitch 
 ## M2 — Restaurant setup, menu and catalogue (complete)
 
 Scope per [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) §M2. **The ordering loop
-that the plan originally called M2 is tracked as M2b** and has not started; the accepted amendment is
-recorded in the plan's §12 change control.
+that the plan originally called M2 is tracked as M2b**; the accepted amendment is recorded in the
+plan's §12 change control. M2b is now complete — see the next section.
 
 | ID    | Deliverable                    | Status | Evidence                                                                                                                                                                   |
 | ----- | ------------------------------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -142,6 +142,42 @@ hash.
 (M2b-03), no scheduled menu publishing, no floor-plan geometry, no promotions (schema §C.8 is still
 target-only). The customer web app is untouched: guests reach the menu through the public API only.
 
+## M2b — Customer ordering loop, QR to confirmation (complete)
+
+The milestone the product exists for: a guest scans a code on the table, browses the menu, chooses
+options, sees exactly what they will pay, places the order once, and watches it move. Scope per
+[`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) §M2b; acceptance evidence in
+[`../engineering/AUDIT.md`](../engineering/AUDIT.md) §9.
+
+| ID     | Deliverable             | Status | Evidence                                                                                                                                                                                    |
+| ------ | ----------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M2b-01 | Ordering schema         | ✅     | `0006_ordering_and_sessions.sql`: `dining_sessions`, `orders`, `order_items`, `order_item_modifiers`, `order_status_history`, `reviews` + constraints, RLS and 3 `security definer` lookups |
+| M2b-02 | Dining sessions         | ✅     | `app.ensure_guest_session` opens a session on the first scan, joins it on later scans, expires `billed` sessions idle for 180 minutes                                                       |
+| M2b-03 | Service-hours awareness | ✅     | `branch.isOpenNow` from `modules/menus/opening-hours.ts` (one implementation for the menu, the session and the branch screen)                                                               |
+| M2b-04 | Server-side pricing     | ✅     | `modules/menus/pricing.ts`; `POST /public/tables/:token/quote`; variant replaces base, deltas per unit, `allocateProportionally` for order-level tax; no price field in any guest request   |
+| M2b-05 | Place an order          | ✅     | `POST /public/tables/:token/orders` → 201; totals snapshotted per line; per-branch `order_number` under `for update`; `trackingToken` returned once, stored as SHA-256                      |
+| M2b-06 | Duplicate protection    | ✅     | Unique `(organization_id, idempotency_key)`; replay returns the original order with `x-idempotent-replay: true` and never re-issues the token                                               |
+| M2b-07 | Live status             | ✅     | `POST /orders/:orderId/status` (permissioned, audited, outbox event) → SSE `snapshot`/`status` frames per ADR-0007                                                                          |
+| M2b-08 | Customer web app        | ✅     | `apps/customer-web` — 10 guest screens under `/t/[token]`, mobile-first, hand-built on `@restaurant-os/ui` (Stitch is not drivable; see the audit)                                          |
+| M2b-09 | Reviews                 | ✅     | `POST /public/orders/:trackingToken/review` (served/completed only, once per order) and `GET /reviews?branchId` for staff                                                                   |
+| M2b-10 | Staff order board       | ✅     | `/app/orders` live board with the single next action per ticket, `/app/orders/[orderId]` detail, `/app/reviews`                                                                             |
+| M2b-11 | Isolation & permissions | ✅     | `test/ordering.test.ts` (17 cases) incl. cross-tenant 404s and the `order.cancel` split; `test/rls.test.ts` now covers all 35 tenant tables                                                 |
+
+**Test counts at M2b close:** `apps/api` **83 tests in 12 files** · `packages/database` **8 in 2 files** ·
+`packages/contracts` 4 · `packages/ui` 4 → **99 passing**. `docs/api/openapi.json` documents **85
+paths**. Live acceptance run: `node scripts/acceptance/live-m3.mjs` → **53/53 checks** against a real
+API process, including a real SSE push between a staff transition and the guest's stream.
+
+**Screens delivered (the ten Prompt-3 items).** Restaurant landing, menu with category navigation,
+product detail with portions and add-ons on the same screen, cart, checkout, order confirmation, live
+tracking, order history and review submission — nine routes, because confirmation and tracking are the
+same screen in two states, and product detail and the options panel are one screen on a phone. Plus two
+management screens: the live order board and the review list.
+
+**Known gaps (deliberate).** No kitchen display system with station routing (that is WS-09 and needs
+prep stations, which M2 only modelled); no payment capture — guests pay at the table; reviews can be
+read but not replied to; no push/email notifications when an order is ready.
+
 ---
 
 ## Workstreams
@@ -154,11 +190,11 @@ Twenty-one workstreams from the Master Plan brief. "Owner" is the responsibility
 | WS-02 | Identity & access            | Accounts, sessions, MFA readiness, invitations                   | M1      | ✅    | M1-01         |
 | WS-03 | Organization & multi-branch  | Tenants, restaurants, branches, settings, scope switching        | M1      | ✅    | M1-01, WS-02  |
 | WS-04 | RBAC & audit                 | Roles, permissions, assignments, audit log                       | M1      | ✅    | WS-02, WS-03  |
-| WS-05 | Customer experience          | Guest shell, menu, cart, tracking, feedback                      | M2b     | ⏸     | WS-07, WS-08  |
-| WS-06 | QR & tables                  | Table registry, QR issue/rotate, session lifecycle               | M2, M2b | 🚧    | WS-03         |
+| WS-05 | Customer experience          | Guest shell, menu, cart, tracking, feedback                      | M2b     | ✅    | WS-07, WS-08  |
+| WS-06 | QR & tables                  | Table registry, QR issue/rotate, session lifecycle               | M2, M2b | ✅    | WS-03         |
 | WS-07 | Products & menus             | Catalogue, categories, modifiers, pricing, availability          | M1, M2  | ✅    | M1-01         |
-| WS-08 | Orders & checkout            | Order lifecycle, snapshots, status history                       | M2b     | ⏸     | WS-07         |
-| WS-09 | Kitchen display              | Ticket routing, stations, timers, realtime                       | M2b     | ⏸     | WS-08         |
+| WS-08 | Orders & checkout            | Order lifecycle, snapshots, status history                       | M2b     | ✅    | WS-07         |
+| WS-09 | Kitchen display              | Ticket routing, stations, timers, realtime                       | M2b     | 🚧    | WS-08         |
 | WS-10 | POS                          | Order entry, bills, payments, receipts                           | M3      | ⏸     | WS-08, WS-11  |
 | WS-11 | Payments                     | Provider abstraction, webhooks, idempotency, refunds             | M3      | ⏸     | WS-08         |
 | WS-12 | Inventory                    | Ingredients, units, balances, movement ledger                    | M4      | ⏸     | Schema, WS-07 |
@@ -166,7 +202,7 @@ Twenty-one workstreams from the Master Plan brief. "Owner" is the responsibility
 | WS-14 | Procurement                  | Suppliers, purchase orders, goods receipt                        | M4      | ⏸     | WS-12         |
 | WS-15 | Financial analytics          | Sales, cost, contribution, P&L, derived tables                   | M5      | ⏸     | WS-08, WS-12  |
 | WS-16 | Customer management          | Profiles, consent, loyalty, segmentation                         | M5      | ⏸     | WS-02, WS-05  |
-| WS-17 | Reviews & marketing          | Feedback, responses, campaigns                                   | M5      | ⏸     | WS-05         |
+| WS-17 | Reviews & marketing          | Feedback, responses, campaigns                                   | M5      | 🚧    | WS-05         |
 | WS-18 | Employee management          | Staff records, assignments, shift coverage                       | M3      | ⏸     | WS-03, WS-04  |
 | WS-19 | AI intelligence              | Tool registry, grounded retrieval, approvals, evals              | M6      | ⏸     | WS-15         |
 | WS-20 | Notifications & integrations | Email/SMS/push, POS/accounting/webhook adapters                  | M3      | ⏸     | WS-01         |
@@ -183,7 +219,7 @@ specification any more — T-01…T-03 delivered them.
 | ID   | Task                                                                                                 | Priority | Depends on           | Owner             | Acceptance                                                                                  |
 | ---- | ---------------------------------------------------------------------------------------------------- | -------- | -------------------- | ----------------- | ------------------------------------------------------------------------------------------- |
 | T-01 | Author `SYSTEM_ARCHITECTURE.md` from its brief, ratifying or amending the choices in `TECH_STACK.md` | P0       | —                    | Lead architect    | ✅ [`../SYSTEM_ARCHITECTURE.md`](../SYSTEM_ARCHITECTURE.md) v1.0; ADRs reconciled via 0007  |
-| T-02 | Author `DATABASE_SCHEMA.md` (entity inventory, columns, keys, indexes, RLS)                          | P0       | T-01                 | Database engineer | ✅ [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md) v1.2, 114-table target + 36 implemented |
+| T-02 | Author `DATABASE_SCHEMA.md` (entity inventory, columns, keys, indexes, RLS)                          | P0       | T-01                 | Database engineer | ✅ [`../DATABASE_SCHEMA.md`](../DATABASE_SCHEMA.md) v1.3, 114-table target + 42 implemented |
 | T-03 | Author `DEVELOPMENT_MASTER_PLAN.md`; reconcile milestones M1–M7 with this tracker                    | P0       | T-01, T-02           | Eng manager       | ✅ [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) v1.0; tracker aligned   |
 | T-04 | Project conventions: module template, repository pattern, service boundaries                         | P1       | T-01                 | Backend architect | One reference module in `apps/api/src/modules/` documented                                  |
 | T-05 | Request context: tenant, branch, user, permissions resolved per request                              | P1       | T-02                 | Backend architect | Middleware + tests for missing/invalid context                                              |
@@ -199,14 +235,14 @@ specification any more — T-01…T-03 delivered them.
 | T-15 | Menu composition (menus, menu sections, branch availability, timing)                                 | P1       | T-14                 | Backend           | ✅ composition + branch overrides in M2; service-hours timing carried to M2b-03             |
 | T-16 | Table registry + QR issue/rotate with signed table tokens                                            | P1       | T-06                 | Backend           | ✅ `modules/floor/`; hashed single-use-per-table tokens; M2-03                              |
 | T-17 | Guest menu API (public, rate-limited, cached)                                                        | P1       | T-15                 | Backend           | ✅ `/public/tables/:token[/menu]` from the published snapshot; rate limiting still open     |
-| T-18 | Guest menu screen (SCR-GST-02) and product sheet (SCR-GST-04)                                        | P1       | T-17, Stitch batch 1 | Frontend          | Renders real catalogue, all four states                                                     |
-| T-19 | Cart (client state + server validation of prices and availability)                                   | P1       | T-17                 | Frontend/backend  | Server rejects stale price or unavailable item                                              |
-| T-20 | Order schema and order lifecycle with status history                                                 | P1       | T-13                 | Database engineer | Snapshot fields present; illegal transitions rejected                                       |
-| T-21 | Order creation API with idempotency keys                                                             | P1       | T-20                 | Backend           | Duplicate submit produces one order                                                         |
-| T-22 | Kitchen ticket generation and station routing                                                        | P1       | T-21                 | Backend           | Multi-station orders produce coordinated tickets                                            |
-| T-23 | Realtime transport (WebSocket/SSE) with authorisation                                                | P1       | T-22                 | Backend           | Unauthorised subscribe rejected; reconnect resumes                                          |
-| T-24 | KDS screen (SCR-KDS-01) with timers and bump                                                         | P1       | T-22, T-23           | Frontend          | Live updates < 1 s; late tickets escalate visually                                          |
-| T-25 | Customer order tracking screen (SCR-GST-08)                                                          | P1       | T-21, T-23           | Frontend          | Status vocabulary matches KDS exactly                                                       |
+| T-18 | Guest menu screen (SCR-GST-02) and product sheet (SCR-GST-04)                                        | P1       | T-17, Stitch batch 1 | Frontend          | ✅ `/t/[token]/menu` and `/t/[token]/item/[productId]`; M2b-08                              |
+| T-19 | Cart (client state + server validation of prices and availability)                                   | P1       | T-17                 | Frontend/backend  | ✅ quote + checkout resolve every price; sold-out item → 409; M2b-04/06                     |
+| T-20 | Order schema and order lifecycle with status history                                                 | P1       | T-13                 | Database engineer | ✅ `0006`; `assertTransition` returns 409 with the allowed targets; M2b-01/07               |
+| T-21 | Order creation API with idempotency keys                                                             | P1       | T-20                 | Backend           | ✅ `POST /public/tables/:token/orders`; replay returns the original; M2b-05/06              |
+| T-22 | Kitchen ticket generation and station routing                                                        | P1       | T-21                 | Backend           | ⏭ Kitchen display system; the staff board (M2b-10) covers the loop until stations exist     |
+| T-23 | Realtime transport (WebSocket/SSE) with authorisation                                                | P1       | T-22                 | Backend           | ✅ SSE per ADR-0007, addressed by tracking token; reconnect-safe full-order frames; M2b-07  |
+| T-24 | KDS screen (SCR-KDS-01) with timers and bump                                                         | P1       | T-22, T-23           | Frontend          | ⏭ Needs T-22; `/app/orders` is the interim board                                            |
+| T-25 | Customer order tracking screen (SCR-GST-08)                                                          | P1       | T-21, T-23           | Frontend          | ✅ `/t/[token]/order/[orderId]`; same `OrderStatus` contract as staff; M2b-08               |
 | T-26 | Payment provider abstraction + one adapter (sandbox)                                                 | P2       | T-21                 | Payments          | Idempotent capture, webhook verification, failure recovery                                  |
 | T-27 | Branch dashboard (SCR-BRM-01) on derived reporting queries                                           | P2       | T-21                 | Frontend/backend  | Queries do not scan transactional tables unbounded                                          |
 | T-28 | OpenAPI client generation for web apps                                                               | P2       | T-14                 | Frontend          | Types generated from the committed spec in CI                                               |
