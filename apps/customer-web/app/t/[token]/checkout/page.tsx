@@ -123,7 +123,7 @@ export default function CheckoutPage() {
       </p>
 
       <ul className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-surface-raised px-4 py-3">
-        {cart.cart.lines.map((line) => (
+        {cart.cart.lines.map((line, index) => (
           <li key={cart.lineKey(line)} className="flex justify-between gap-3 text-body-sm">
             <span className="min-w-0">
               <span className="font-medium">
@@ -142,17 +142,8 @@ export default function CheckoutPage() {
               ) : null}
             </span>
             <span className="whitespace-nowrap tabular-nums">
-              {quote.data
-                ? money(
-                    String(
-                      Number(
-                        quote.data.lines.find((entry) => entry.productId === line.productId)
-                          ?.unitPrice ?? 0,
-                      ) * line.quantity,
-                    ),
-                    currency,
-                  )
-                : '—'}
+              {/* The server's own line total, matched by position — never a browser-side product. */}
+              {quote.data?.lines[index] ? money(quote.data.lines[index].lineTotal, currency) : '—'}
             </span>
           </li>
         ))}

@@ -72,14 +72,11 @@ export default function CartPage() {
       </div>
 
       <ul className="flex flex-col gap-2">
-        {cart.cart.lines.map((line) => {
+        {cart.cart.lines.map((line, index) => {
           const key = cart.lineKey(line);
-          const priced = quote.data?.lines.find(
-            (entry) =>
-              entry.productId === line.productId &&
-              entry.variantId === line.variantId &&
-              entry.modifiers.length === (line.modifierIds ?? []).length,
-          );
+          // The quote returns one line per requested line, in the same order, so position is the
+          // identity: two identical-looking dishes with different sauces must not swap prices.
+          const priced = quote.data?.lines[index];
 
           return (
             <li
