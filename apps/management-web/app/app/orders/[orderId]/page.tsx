@@ -1,12 +1,13 @@
 'use client';
 
-import type { OrderStatus, StaffOrder } from '@restaurant-os/contracts';
+import type { OrderOperationsDetail, OrderStatus } from '@restaurant-os/contracts';
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from '@restaurant-os/ui';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 
 import { PageHeader } from '@/components/app-shell';
+import { AgeChip, ageMinutes, useOpsClock } from '@/components/ops-bits';
 import { ResourceState } from '@/components/restaurant-context';
 import { Result, money } from '@/components/ui-bits';
 import { useAuth } from '@/lib/auth-provider';
@@ -29,32 +30,90 @@ export default function OrderDetailPage() {
     busy: false,
   });
   const [reason, setReason] = useState('');
+  const [estimate, setEstimate] = useState('');
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
 
-  const order = useResource<StaffOrder>(
-    () => api.get<StaffOrder>(`/orders/${params.orderId}`),
+  const order = useResource<OrderOperationsDetail>(
+    () => api.get<OrderOperationsDetail>(`/operations/orders/${params.orderId}/detail`),
     [params.orderId],
   );
+  const now = useOpsClock(order.reload, 20_000);
 
-  async function move(to: OrderStatus) {
+  async function run(action: () => Promise<unknown>, notice: string) {
     setState({ busy: true });
     try {
-      await api.post(`/orders/${params.orderId}/status`, {
-        status: to,
-        reason: to === 'cancelled' ? reason.trim() : null,
-      });
+      await action();
       await order.reload();
-      setState({ busy: false, notice: `Order moved to ${to.replace('_', ' ')}.` });
+      setState({ busy: false, notice });
     } catch (caught) {
       setState({
         busy: false,
-        error: caught instanceof ApiError ? caught.message : 'The order could not be updated.',
+        error: caught instanceof ApiError ? caught.message : 'That did not work.',
       });
     }
   }
 
+  const move = (to: OrderStatus) =>
+    run(
+      () =>
+        api.post(`/orders/${params.orderId}/status`, {
+          status: to,
+          reason: to === 'cancelled' ? reason.trim() : null,
+        }),
+      `Order moved to ${to.replace('_', ' ')}.`,
+    );
+
+  const accept = () => {
+    const minutes = Number(estimate);
+    return run(
+      () =>
+        api.post(
+          `/orders/${params.orderId}/accept?version=${order.data?.version ?? 0}`,
+          Number.isFinite(minutes) && minutes > 0 ? { estimateMinutes: minutes } : {},
+        ),
+      'Accepted: the kitchen has the tickets.',
+    );
+  };
+
+  const reject = () =>
+    run(
+      () =>
+        api.post(`/orders/${params.orderId}/reject`, {
+          reason: reason.trim(),
+          requestRefund: true,
+        }),
+      'Refused with a reason the guest can read, and a refund requested.',
+    );
+
+  const prioritise = (priority: number) =>
+    run(
+      () =>
+        api.post(`/orders/${params.orderId}/priority`, {
+          priority,
+          reason: reason.trim() || null,
+        }),
+      priority === 0 ? 'Priority cleared.' : priority === 2 ? 'Marked VIP.' : 'Marked rush.',
+    );
+
+  const bump = (ticketId: string, action: 'start' | 'ready' | 'recall') =>
+    run(() => api.post(`/operations/tickets/${ticketId}/${action}`, {}), `Ticket ${action}.`);
+
+  const requestRefund = () =>
+    run(
+      () =>
+        api.post(`/orders/${params.orderId}/refunds`, {
+          ...(refundAmount.trim() ? { amount: refundAmount.trim() } : {}),
+          reason: refundReason.trim(),
+        }),
+      'Refund requested: a manager has to approve it.',
+    );
+
   const data = order.data;
   const next = data ? NEXT[data.status] : undefined;
   const finished = data?.status === 'cancelled' || data?.status === 'completed';
+  const awaitingAcceptance = data?.status === 'placed';
+  const canEdit = data ? ['placed', 'confirmed', 'preparing'].includes(data.status) : false;
 
   return (
     <div>
@@ -144,13 +203,50 @@ export default function OrderDetailPage() {
                 </CardContent>
               </Card>
 
-              {!finished && can('order.update_status') ? (
+              {!finished ? (
                 <Card>
                   <CardHeader>
                     <CardTitle>Actions</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <div className="flex flex-col gap-2">
+                      {awaitingAcceptance && can('order.update_status') ? (
+                        <>
+                          <label className="flex flex-col gap-1 text-caption text-content-muted">
+                            Promise (minutes, blank = station default)
+                            <input
+                              inputMode="numeric"
+                              value={estimate}
+                              onChange={(event) => setEstimate(event.target.value)}
+                              className="h-9 rounded-md border border-border-default bg-surface-raised px-2 text-body-sm"
+                            />
+                          </label>
+                          <Button loading={state.busy} onClick={() => void accept()}>
+                            Accept &amp; send to kitchen
+                          </Button>
+                        </>
+                      ) : null}
+
+                      {canEdit && can('order.update_status') ? (
+                        <div className="flex flex-wrap gap-1">
+                          {[
+                            { value: 0, label: 'Normal' },
+                            { value: 1, label: 'Rush' },
+                            { value: 2, label: 'VIP' },
+                          ].map((entry) => (
+                            <Button
+                              key={entry.value}
+                              size="sm"
+                              variant={data.priority === entry.value ? 'primary' : 'secondary'}
+                              loading={state.busy}
+                              onClick={() => void prioritise(entry.value)}
+                            >
+                              {entry.label}
+                            </Button>
+                          ))}
+                        </div>
+                      ) : null}
+
                       {next ? (
                         <Button loading={state.busy} onClick={() => void move(next.to)}>
                           {next.label}
@@ -177,7 +273,170 @@ export default function OrderDetailPage() {
                           </p>
                         </>
                       ) : null}
+
+                      {awaitingAcceptance && can('order.cancel') ? (
+                        <Button
+                          variant="danger"
+                          disabled={state.busy || reason.trim().length < 3}
+                          onClick={() => void reject()}
+                        >
+                          Refuse order &amp; refund
+                        </Button>
+                      ) : null}
+
+                      {can('refund.request') ? (
+                        <div className="mt-2 flex flex-col gap-2 border-t border-border-subtle pt-3">
+                          <p className="text-caption text-content-muted">
+                            Refund request — a manager approves it.
+                          </p>
+                          <input
+                            aria-label="Refund amount"
+                            inputMode="decimal"
+                            value={refundAmount}
+                            onChange={(event) => setRefundAmount(event.target.value)}
+                            placeholder={`Amount (blank = ${data.total})`}
+                            className="h-9 rounded-md border border-border-default bg-surface-raised px-2 text-body-sm"
+                          />
+                          <input
+                            aria-label="Refund reason"
+                            value={refundReason}
+                            onChange={(event) => setRefundReason(event.target.value)}
+                            placeholder="Why the refund is owed"
+                            className="h-9 rounded-md border border-border-default bg-surface-raised px-2 text-body-sm"
+                          />
+                          <Button
+                            variant="secondary"
+                            disabled={state.busy || refundReason.trim().length < 3}
+                            onClick={() => void requestRefund()}
+                          >
+                            Request refund
+                          </Button>
+                        </div>
+                      ) : null}
                     </div>
+                  </CardContent>
+                </Card>
+              ) : null}
+
+              {data.tickets.length > 0 ? (
+                <Card className="lg:col-span-2">
+                  <CardHeader>
+                    <CardTitle>Kitchen tickets</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ul className="flex flex-col gap-2">
+                      {data.tickets.map((ticket) => (
+                        <li
+                          key={ticket.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-subtle px-3 py-2"
+                        >
+                          <div>
+                            <p className="text-body-sm font-medium">{ticket.stationName}</p>
+                            <p className="text-caption text-content-muted">
+                              {ticket.status.replace('_', ' ')}
+                              {ticket.recallCount > 0 ? ` · recalled ×${ticket.recallCount}` : ''}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <AgeChip
+                              minutes={ageMinutes(ticket.startedAt ?? data.placedAt, now)}
+                              estimate={ticket.estimateMinutes}
+                            />
+                            {can('kitchen.manage') && ticket.status === 'queued' ? (
+                              <Button
+                                size="sm"
+                                loading={state.busy}
+                                onClick={() => void bump(ticket.id, 'start')}
+                              >
+                                Start
+                              </Button>
+                            ) : null}
+                            {can('kitchen.manage') && ticket.status === 'in_progress' ? (
+                              <Button
+                                size="sm"
+                                loading={state.busy}
+                                onClick={() => void bump(ticket.id, 'ready')}
+                              >
+                                Ready
+                              </Button>
+                            ) : null}
+                            {can('kitchen.manage') && ticket.status === 'ready' ? (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                loading={state.busy}
+                                onClick={() => void bump(ticket.id, 'recall')}
+                              >
+                                Recall
+                              </Button>
+                            ) : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
+              ) : null}
+
+              {data.edits.length > 0 || data.refunds.length > 0 ? (
+                <Card className="lg:col-span-3">
+                  <CardHeader>
+                    <CardTitle>Changes and money</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {data.edits.length > 0 ? (
+                      <ul className="flex flex-col gap-2">
+                        {data.edits.map((edit) => (
+                          <li
+                            key={edit.id}
+                            className="rounded-md border border-border-subtle px-3 py-2"
+                          >
+                            <p className="text-body-sm font-medium">
+                              {edit.kind.replace(/_/g, ' ')}
+                              <span className="ml-2 text-caption text-content-muted">
+                                {new Date(edit.createdAt).toLocaleTimeString()}
+                              </span>
+                            </p>
+                            {edit.reason ? (
+                              <p className="text-caption text-content-muted">“{edit.reason}”</p>
+                            ) : null}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {data.refunds.length > 0 ? (
+                      <ul className="mt-3 flex flex-col gap-2 border-t border-border-subtle pt-3">
+                        {data.refunds.map((refund) => (
+                          <li
+                            key={refund.id}
+                            className="flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <div>
+                              <p className="text-body-sm font-medium">
+                                {money(refund.amount, refund.currency)} · {refund.status}
+                              </p>
+                              <p className="text-caption text-content-muted">“{refund.reason}”</p>
+                              {refund.decisionNote ? (
+                                <p className="text-caption text-content-muted">
+                                  Decision: {refund.decisionNote}
+                                </p>
+                              ) : null}
+                            </div>
+                            <Badge
+                              tone={
+                                refund.status === 'approved'
+                                  ? 'success'
+                                  : refund.status === 'rejected'
+                                    ? 'danger'
+                                    : 'warning'
+                              }
+                            >
+                              {refund.status}
+                            </Badge>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </CardContent>
                 </Card>
               ) : null}

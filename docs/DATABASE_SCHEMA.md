@@ -2,8 +2,8 @@
 
 **Document type:** database specification (PostgreSQL)
 **Product:** ServeMind — Restaurant OS
-**Version:** 1.3 — M3 implemented (guest ordering, dining sessions, order history, reviews) alongside the
-target model
+**Version:** 1.4 — M2c implemented (kitchen tickets, order edits, refund decisions, live table service)
+alongside the target model
 **Status:** Approved for implementation
 **Inputs:** [`PRD.md`](PRD.md), [`SYSTEM_ARCHITECTURE.md`](SYSTEM_ARCHITECTURE.md)
 
@@ -111,10 +111,16 @@ column and the trigger.
 
 ### C.0 Implementation status
 
-**42 of the 114 tables exist today: 17 from M1 (migration `0001_platform_foundation`), 19 from M2
-(migration `0003_catalog_menus_and_floor`) and 6 from M3 (migration `0006_ordering_and_sessions`).**
-This document remains the target model for the full product; where the two differ, the difference is
-deliberate and recorded here so the doc never drifts into fiction.
+**46 of the 114 tables exist today**, counted from `information_schema` against a freshly migrated
+database: 16 from M1 (`0001_platform_foundation`), 19 from M2 (`0003_catalog_menus_and_floor`), 6 from
+M2b (`0006_ordering_and_sessions`) and 5 from M2c (`0007_operations`). This document remains the target
+model for the full product; where the two differ, the difference is deliberate and recorded here so the
+doc never drifts into fiction.
+
+Row-Level Security is enabled **and forced** on 40 of those 46 tables; the six without it are the global
+reference tables (`permissions`) and the lookup-only tables whose rows are not tenant-owned. Tenant
+transactions drop to the unprivileged `app_api` role, which is what makes the policies binding — see
+§C.0.5.
 
 #### C.0.1 M1 — platform foundation (`0001`, `0002`, `0005`)
 

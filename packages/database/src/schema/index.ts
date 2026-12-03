@@ -3,10 +3,10 @@
  *
  * Every table here is generated from, and must match, `docs/DATABASE_SCHEMA.md`. M1 (platform core)
  * ships tenancy, identity, access control, audit and the outbox; M2 adds the catalogue, menus,
- * published menu versions, per-branch overrides, the floor (areas, tables, QR codes) and assets; M3
- * adds guest ordering (dining sessions, orders, their history and reviews). The
- * remaining domain tables arrive with the milestones that use them (see
- * `docs/DEVELOPMENT_MASTER_PLAN.md` §5).
+ * published menu versions, per-branch overrides, the floor (areas, tables, QR codes) and assets; M2b
+ * adds guest ordering (dining sessions, orders, their history and reviews); M2c adds kitchen
+ * operations (stations, tickets, post-placement edits, refund decisions). The remaining domain tables
+ * arrive with the milestones that use them (see `docs/DEVELOPMENT_MASTER_PLAN.md` §5).
  *
  * Conventions (docs/engineering/DATABASE_CONVENTIONS.md):
  *  - `organization_id uuid not null` on every tenant-owned table; `branch_id` where branch-scoped.
@@ -53,6 +53,13 @@ export {
   orders,
   reviews,
 } from './ordering';
+export {
+  kitchenStations,
+  kitchenTicketItems,
+  kitchenTickets,
+  orderEdits,
+  orderRefunds,
+} from './operations';
 export {
   assets,
   branchOperatingHours,

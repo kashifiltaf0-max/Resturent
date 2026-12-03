@@ -36,7 +36,7 @@ describe('seeded access control', () => {
       handle.db,
       sql`select count(*)::text as count from app.permissions`,
     );
-    expect(before[0]?.count).toBe('36');
+    expect(before[0]?.count).toBe('42');
 
     // Replaying seeds must not duplicate rows: they run on every deploy.
     await runSeeds(handle.db);
@@ -60,10 +60,10 @@ describe('seeded access control', () => {
     );
 
     expect(Object.fromEntries(rows.map((row) => [row.code, Number(row.granted)]))).toEqual({
-      administrator: 33,
-      manager: 25,
-      owner: 36,
-      staff: 10,
+      administrator: 39,
+      manager: 31,
+      owner: 42,
+      staff: 14,
     });
   });
 
@@ -86,5 +86,12 @@ describe('seeded access control', () => {
     expect(codes).toContain('order.update_status');
     expect(codes).not.toContain('order.cancel');
     expect(codes).toContain('menu.read');
+
+    // The kitchen is theirs to run; the refund decision is not.
+    expect(codes).toContain('kitchen.read');
+    expect(codes).toContain('kitchen.manage');
+    expect(codes).toContain('order.modify');
+    expect(codes).toContain('refund.request');
+    expect(codes).not.toContain('refund.approve');
   });
 });

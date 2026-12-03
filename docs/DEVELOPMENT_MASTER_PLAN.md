@@ -80,17 +80,18 @@ ships a partial slice into production without its tests.
 
 ## 4. Milestone overview
 
-| ID  | Milestone                 | State                              | Theme                                                                | Exit gate (short)                                                                                 |
-| --- | ------------------------- | ---------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| M0  | Engineering foundation    | ✅ **Complete** (commit `7100e78`) | Tooling, DB connectivity, API/health, design tokens, CI              | All quality gates green; readiness probe live                                                     |
-| M1  | Platform core             | ✅ **Complete** (commit `96b3497`) | Tenancy, identity, RBAC, branches, catalogue read model              | A user of one tenant cannot read another tenant's data, proven by tests                           |
-| M2  | Restaurant & catalogue    | ✅ **Complete** (this milestone)   | Profiles, hours, tables, QR, categories, products, menus, publishing | A manager configures a restaurant, builds a menu and publishes it; a scan opens that table's menu |
-| M2b | Customer ordering loop    | ✅ Complete (M2b-07/11 deferred)   | QR → menu → cart → order → status                                    | A guest places an order from a QR and sees it progress to _served_                                |
-| M3  | Payments and operations   | ⏸ Deferred                         | Payments, refunds, POS, tables, staff                                | Money in, money out, shift closes to zero variance                                                |
-| M4  | Inventory and procurement | ⏸ Deferred                         | Ingredients, recipes, ledger, purchasing, wastage                    | Selling a dish deducts the correct stock at the correct cost                                      |
-| M5  | Business intelligence     | ⏸ Deferred                         | Financial analytics, customers, reviews, campaigns                   | Owner dashboard matches independently computed numbers                                            |
-| M6  | AI intelligence           | ⏸ Deferred                         | Tool registry, grounded Q&A, recommendations, approvals              | Every AI figure traces to a tool call; no write without approval                                  |
-| M7  | Production readiness      | ⏸ Deferred                         | Hardening, load, DR, offline, pilot                                  | Restore drill, load test and security review pass; pilot branch live                              |
+| ID  | Milestone                  | State                              | Theme                                                                | Exit gate (short)                                                                                 |
+| --- | -------------------------- | ---------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| M0  | Engineering foundation     | ✅ **Complete** (commit `7100e78`) | Tooling, DB connectivity, API/health, design tokens, CI              | All quality gates green; readiness probe live                                                     |
+| M1  | Platform core              | ✅ **Complete** (commit `96b3497`) | Tenancy, identity, RBAC, branches, catalogue read model              | A user of one tenant cannot read another tenant's data, proven by tests                           |
+| M2  | Restaurant & catalogue     | ✅ **Complete** (this milestone)   | Profiles, hours, tables, QR, categories, products, menus, publishing | A manager configures a restaurant, builds a menu and publishes it; a scan opens that table's menu |
+| M2b | Customer ordering loop     | ✅ Complete (M2b-07/11 deferred)   | QR → menu → cart → order → status                                    | A guest places an order from a QR and sees it progress to _served_                                |
+| M2c | Kitchen & order operations | ✅ Complete                        | Stations, tickets, KDS, edits, refunds, table service                | The kitchen runs the queue on tickets; the guest's status is derived from them, never typed       |
+| M3  | Payments and operations    | ⏸ Deferred                         | Payments, refunds, POS, tables, staff                                | Money in, money out, shift closes to zero variance                                                |
+| M4  | Inventory and procurement  | ⏸ Deferred                         | Ingredients, recipes, ledger, purchasing, wastage                    | Selling a dish deducts the correct stock at the correct cost                                      |
+| M5  | Business intelligence      | ⏸ Deferred                         | Financial analytics, customers, reviews, campaigns                   | Owner dashboard matches independently computed numbers                                            |
+| M6  | AI intelligence            | ⏸ Deferred                         | Tool registry, grounded Q&A, recommendations, approvals              | Every AI figure traces to a tool call; no write without approval                                  |
+| M7  | Production readiness       | ⏸ Deferred                         | Hardening, load, DR, offline, pilot                                  | Restore drill, load test and security review pass; pilot branch live                              |
 
 **Dependency graph**
 
@@ -329,6 +330,67 @@ database — `test/ordering.test.ts` (17 cases) and the 53-check live run; no en
 OpenAPI regenerated at 85 paths; gates green. The p95 target has not been measured under a 200-product
 dataset: the PGlite development database is the only one available here, and a measurement on it would
 not describe production. That measurement belongs with the load tests in M7.
+
+---
+
+### M2c — Kitchen and order operations ✅
+
+**Objective:** everything that happens to an order _after_ the guest has placed it. M2b ended with a
+status a manager could push by hand; this milestone gives the kitchen its own unit of work and makes the
+order's status a consequence of it.
+
+**Scope in**
+
+- Kitchen stations per branch (`hot`, `cold`, `bar`, `dessert`, `pass`, `other`) with a default prep time,
+  and station routing by `products.station_kind`.
+- Accepting an order: route every line, open one ticket per station, promise an estimate, record who
+  accepted it. Refusing an order with a reason the guest can read, optionally with a refund request.
+- Ticket lifecycle: start, ready, recall (with a count), and automatic derivation of the order status.
+- Kitchen display: tickets by station, oldest first, rush/VIP ahead, lateness as colour, live over SSE.
+- Edits after placement: add or remove lines, re-priced by the server, refused once the food is ready,
+  each change recorded in `order_edits` with a reason.
+- Refunds: request (capped at the bill), approve or reject with a note and separation of duties.
+- Table service: seated time, running total, "food ready" flag, and closing a session (which completes
+  served orders and frees the table) with `session.close`.
+- Order history and a branch summary: acceptance, progress, lateness, today's takings, attention queue.
+
+**Scope out:** taking payment, moving money for an approved refund (both M3), printer integration, POS
+order entry, and any inventory deduction.
+
+| Deliverable              | Acceptance criteria                                                                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M2c-01 Stations          | A station is per branch; duplicate names in one branch are refused; a branch with no stations can still accept an order (a sensible default is created once)         |
+| M2c-02 Accept / refuse   | Accepting routes each line by `station_kind` and opens one ticket per station; a second accept is a replay, not a second set of tickets; a stale `If-Match` is a 409 |
+| M2c-03 Ticket lifecycle  | Start → order `preparing`; ready on the last ticket → order `ready`; recall puts the ticket and the order back and increments `recall_count`                         |
+| M2c-04 KDS board         | Tickets carry their items, table and age; ordering is priority then age; a ticket past its estimate is visually distinct; board updates without a refresh            |
+| M2c-05 Order edits       | Added lines are priced by the server from the published menu; removals re-price the bill; every edit appends `order_edits`; edits stop once the food is ready        |
+| M2c-06 Refunds           | A request cannot exceed the bill; approval needs `refund.approve`; the requester cannot approve; a decided refund cannot be decided again                            |
+| M2c-07 Table service     | A table with food in the kitchen cannot be released; closing a session completes served orders and frees the table; the action is audited                            |
+| M2c-08 Overview, history | The board reports acceptance, progress, lateness and today's sales; attention items are derived from state; history answers "what was sold and what it came to"      |
+| M2c-09 Tenant isolation  | No operations endpoint answers across tenants, including branch-scoped reads (404, not an empty 200)                                                                 |
+
+**Delivered.** Migration `0007_operations.sql` (5 tables, RLS forced on all five, 12 check constraints,
+3 `set_updated_at` triggers, grants and revokes) and `seeds/0004_operations_permissions.sql` (6
+permissions → 42). The API grew 20 documented paths (85 → 105) in a new `operations` module; the status
+machine gained `ready → preparing` for recall and kept every other edge. `test/operations.test.ts` adds
+**16 cases** (99 in `apps/api` across 13 files) and `scripts/acceptance/live-m2c.mjs` runs **56 checks**
+against a running API, including a full service: two stations, a split order, a recall, an edit, a refund
+decided by someone other than the requester, a refused table release and a completed session. The
+management app gained seven screens (operations board, kitchen display, incoming orders, prep times,
+tables, refunds & cancellations, order history) plus operational actions on the order detail screen:
+34 → 40 routes.
+
+**A defect this milestone found and fixed.** The live acceptance run caught a **cross-tenant read**: a
+second organization could fetch another tenant's order detail and kitchen board. The cause was not the
+new code's filtering — it was that the application connected as the database owner (a superuser), and
+superusers bypass Row-Level Security, so every policy in the schema was decoration; tenant scoping
+depended on each query remembering `organization_id`. `withTenant` now drops to the unprivileged
+`app_api` role inside the transaction (ADR-0009), which the migrations had already granted and shaped for
+exactly this. The whole suite passed unchanged afterwards, the live run now returns 404 across tenants,
+and append-only tables are enforced by privilege rather than by convention.
+
+**Exit criteria (met):** `pnpm check` green (99 API tests; database 8/8), `pnpm build` green (40
+management routes, 11 guest routes), OpenAPI at 105 paths, live runs 53/53 (M2b) and **56/56** (M2c).
 
 ---
 

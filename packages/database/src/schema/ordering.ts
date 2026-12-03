@@ -100,6 +100,15 @@ export const orders = appSchema.table(
       .notNull()
       .default('0'),
     guestNotes: text('guest_notes'),
+    /** 0 normal, 1 rush, 2 vip — sorts the kitchen queue, never changes the price. */
+    priority: smallint('priority').notNull().default(0),
+    /** What the restaurant promised the guest, in minutes, at acceptance time. */
+    estimatedPrepMinutes: integer('estimated_prep_minutes'),
+    estimatedReadyAt: timestamp('estimated_ready_at', { withTimezone: true }),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    acceptedByUserId: uuid('accepted_by_user_id'),
+    /** Why an order was refused outright, as distinct from a later cancellation. */
+    rejectionReason: text('rejection_reason'),
     placedByUserId: uuid('placed_by_user_id'),
     idempotencyKey: text('idempotency_key'),
     /** SHA-256 of the token the guest holds. The token itself is never stored. */
@@ -157,6 +166,12 @@ export const orderItems = appSchema.table(
     lineTotal: numeric('line_total', { precision: 14, scale: 4 }).notNull(),
     /** `pending` | `preparing` | `ready` | `served` | `cancelled`. */
     status: text('status').notNull().default('pending'),
+    /** The station this line was routed to when the order was accepted. */
+    stationId: uuid('station_id'),
+    /** `queued` | `in_progress` | `ready` | `served` | `cancelled`. */
+    prepState: text('prep_state').notNull().default('queued'),
+    prepStartedAt: timestamp('prep_started_at', { withTimezone: true }),
+    prepReadyAt: timestamp('prep_ready_at', { withTimezone: true }),
     notes: text('notes'),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

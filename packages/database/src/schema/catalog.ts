@@ -104,6 +104,12 @@ export const products = appSchema.table(
     imageAssetId: uuid('image_asset_id'),
     isActive: boolean('is_active').notNull().default(true),
     isFeatured: boolean('is_featured').notNull().default(false),
+    /**
+     * Which kind of station cooks this (`hot` | `cold` | `bar` | `dessert` | `pass` | `other`).
+     * Routing keys on the kind rather than a station id so a branch can add a second grill without
+     * touching the menu.
+     */
+    stationKind: text('station_kind').notNull().default('hot'),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

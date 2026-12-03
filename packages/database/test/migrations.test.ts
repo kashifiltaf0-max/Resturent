@@ -66,8 +66,9 @@ describe('database foundation', () => {
       sql`select count(*)::text as count from drizzle.__drizzle_migrations`,
     );
     // 0000 foundation, 0001 platform tables, 0002 auth lookups, 0003 catalogue/menu/floor,
-    // 0004 public menu lookups, 0005 restaurant profile fields, 0006 guest ordering.
-    expect(applied[0]?.count).toBe('7');
+    // 0004 public menu lookups, 0005 restaurant profile fields, 0006 guest ordering,
+    // 0007 kitchen operations.
+    expect(applied[0]?.count).toBe('8');
   });
 
   it('answers ping for readiness checks', async () => {

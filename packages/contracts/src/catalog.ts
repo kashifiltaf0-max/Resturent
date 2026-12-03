@@ -116,6 +116,20 @@ export const ModifierGroupSchema = Type.Object({
 });
 export type ModifierGroup = Static<typeof ModifierGroupSchema>;
 
+/**
+ * Where a dish is cooked. Routing keys on this rather than on a station id so a product stays valid
+ * when a branch renames or replaces its stations, and so the menu can be copied to a new branch.
+ */
+export const ProductStationKindSchema = Type.Union([
+  Type.Literal('hot'),
+  Type.Literal('cold'),
+  Type.Literal('bar'),
+  Type.Literal('dessert'),
+  Type.Literal('pass'),
+  Type.Literal('other'),
+]);
+export type ProductStationKind = Static<typeof ProductStationKindSchema>;
+
 export const ProductSummarySchema = Type.Object({
   id: Uuid,
   restaurantId: Uuid,
@@ -129,6 +143,7 @@ export const ProductSummarySchema = Type.Object({
   isActive: Type.Boolean(),
   isFeatured: Type.Boolean(),
   sortOrder: Type.Integer(),
+  stationKind: ProductStationKindSchema,
   variantCount: Type.Integer(),
 });
 export type ProductSummary = Static<typeof ProductSummarySchema>;
@@ -189,6 +204,8 @@ export const CreateProductRequestSchema = Type.Object({
   sortOrder: Type.Optional(Type.Integer({ minimum: 0, maximum: 9999 })),
   variants: Type.Optional(Type.Array(VariantInput, { maxItems: 20 })),
   modifierGroupIds: Type.Optional(Type.Array(Uuid, { maxItems: 20 })),
+  /** Which station cooks it. Defaults to `hot`, the station every kitchen has. */
+  stationKind: Type.Optional(ProductStationKindSchema),
 });
 export type CreateProductRequest = Static<typeof CreateProductRequestSchema>;
 

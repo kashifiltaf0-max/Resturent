@@ -159,3 +159,30 @@ pnpm api:openapi    # regenerate docs/api/openapi.json
 | `EADDRINUSE :4000`                                            | Another instance is running: `pnpm dev` starts three services; stop the stray one.                                   |
 | Migration fails halfway on the embedded database              | `pnpm db:reset` (development only); a failed migration in staging/production is investigated, never reset.           |
 | `next dev` reachable locally but not through a hosted preview | The dev server must bind `0.0.0.0` and the preview origin must be allowed — both are configured in `next.config.ts`. |
+
+## The embedded database is single-process
+
+PGlite keeps the whole database in one directory (`apps/api/.data/pglite`) and **only one process may
+have it open**. Two consequences worth knowing before they cost you a schema:
+
+- **Never run `pnpm db:migrate`, `db:seed` or `db:reset` while the API is running.** The two processes
+  write the same files and the result is a half-applied database: the migration journal says the
+  migrations ran, and some of their tables are missing. This happened during M2c verification and cost a
+  full rebuild.
+- `tsx watch` restarts on a file change, and the old child can hold port 4000 for a few seconds. If a
+  restart fails with `EADDRINUSE`, stop the orphan (`ss -ltnp | grep :4000`, then `kill <pid>`) before
+  starting again.
+
+Recovery, in order:
+
+```bash
+# stop the API first
+rm -rf apps/api/.data/pglite
+PGLITE_DATA_DIR="$PWD/apps/api/.data/pglite" pnpm db:migrate
+PGLITE_DATA_DIR="$PWD/apps/api/.data/pglite" pnpm db:seed
+pnpm --filter @restaurant-os/api dev        # then reseed the demo tenant
+node scripts/acceptance/seed-demo.mjs
+```
+
+`PGLITE_DATA_DIR` must be **absolute**: the CLI resolves a relative path from `packages/database` and the
+API resolves it from `apps/api`, so a relative value gives you two different empty databases.

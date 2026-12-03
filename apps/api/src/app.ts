@@ -19,6 +19,7 @@ import { menuRoutes } from './modules/menus/menus.routes';
 import { publicRoutes } from './modules/menus/public.routes';
 import { guestOrderRoutes } from './modules/orders/guest.routes';
 import { orderRoutes } from './modules/orders/orders.routes';
+import { operationsRoutes } from './modules/operations/operations.routes';
 import { organizationRoutes } from './modules/organizations/organizations.routes';
 import { restaurantRoutes } from './modules/restaurants/restaurants.routes';
 import { roleRoutes } from './modules/roles/roles.routes';
@@ -180,6 +181,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       // no account — while `orderRoutes` is the staff board that moves an order along.
       await versioned.register(guestOrderRoutes);
       await versioned.register(orderRoutes);
+      // Kitchen, table service, edits and refunds. Separate from `orderRoutes` so the guest-facing
+      // ordering module stays about ordering, and this one stays about running service.
+      await versioned.register(operationsRoutes);
 
       versioned.get(
         '/',

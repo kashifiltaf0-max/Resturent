@@ -39,7 +39,8 @@ export const orderStatusTransitions: Record<OrderStatus, OrderStatus[]> = {
   placed: ['confirmed', 'cancelled'],
   confirmed: ['preparing', 'cancelled'],
   preparing: ['ready', 'cancelled'],
-  ready: ['served'],
+  // A ready order can go back to the kitchen: food sent back, or a ticket recalled before service.
+  ready: ['served', 'preparing'],
   served: ['completed'],
   completed: [],
   cancelled: [],
@@ -238,6 +239,22 @@ export type Review = Static<typeof ReviewSchema>;
  * Staff side of the same orders
  * ---------------------------------------------------------------------------------------------- */
 
+/** A ticket as it appears on the staff order view — enough to see progress without opening the board. */
+export const StaffOrderTicketSchema = Type.Object({
+  id: Uuid,
+  stationId: Uuid,
+  stationName: Type.String(),
+  status: Type.String(),
+  estimateMinutes: Type.Integer(),
+  startedAt: Type.Union([Timestamp, Type.Null()]),
+  readyAt: Type.Union([Timestamp, Type.Null()]),
+  ageMinutes: Type.Integer(),
+  isLate: Type.Boolean(),
+  /** How many times the pass has sent this ticket back. A repeated recall is a real signal. */
+  recallCount: Type.Integer(),
+});
+export type StaffOrderTicket = Static<typeof StaffOrderTicketSchema>;
+
 export const StaffOrderSchema = Type.Composite([
   GuestOrderSchema,
   Type.Object({
@@ -245,6 +262,16 @@ export const StaffOrderSchema = Type.Composite([
     sessionId: Type.Union([Uuid, Type.Null()]),
     channel: Type.String(),
     paymentStatus: Type.String(),
+    /** Operational fields: what the restaurant promised, and how urgent the order is. */
+    priority: Type.Integer(),
+    estimatedPrepMinutes: Type.Union([Type.Integer(), Type.Null()]),
+    estimatedReadyAt: Type.Union([Timestamp, Type.Null()]),
+    acceptedAt: Type.Union([Timestamp, Type.Null()]),
+    acceptedByUserId: Type.Union([Uuid, Type.Null()]),
+    rejectionReason: Type.Union([Type.String(), Type.Null()]),
+    /** Optimistic concurrency token: a transition may quote the version it saw. */
+    version: Type.Integer(),
+    tickets: Type.Array(StaffOrderTicketSchema),
   }),
 ]);
 export type StaffOrder = Static<typeof StaffOrderSchema>;

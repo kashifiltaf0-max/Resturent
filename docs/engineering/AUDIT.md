@@ -367,3 +367,79 @@ path fixes it:
 PGLITE_DATA_DIR=$PWD/apps/api/.data/pglite pnpm db:migrate
 PGLITE_DATA_DIR=$PWD/apps/api/.data/pglite pnpm db:seed
 ```
+
+---
+
+## 10. M2c verification — kitchen and order operations
+
+Executed against the running stack: API on `:4000` over the embedded PGlite database (rebuilt from
+`0001` to `0007` and reseeded), guest app on `:3000`, management app on `:3001`, both proxying `/api/v1`.
+
+**Automated**
+
+| Check                    | Command                                     | Result                                                                                                   |
+| ------------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Full gate                | `pnpm check`                                | format, lint, typechecks, **99 API tests** — all green                                                   |
+| Build                    | `pnpm build`                                | API bundle + 2 Next builds: **40 management routes**, **11 guest routes**                                |
+| Operations behaviour     | `apps/api/test/operations.test.ts`          | **16 tests** — stations, accept/replay, derived status, recall, edits, refunds, table service, isolation |
+| Tenant isolation, schema | `apps/api/test/rls.test.ts`                 | **40 tenant tables**, including the five from `0007`                                                     |
+| Append-only grants       | `apps/api/test/rls.test.ts`                 | no UPDATE/DELETE for `app_api` on the **eight** history tables                                           |
+| Seed permission matrix   | `packages/database/test/seeds.test.ts`      | owner 42 · administrator 39 · manager 31 · staff 14                                                      |
+| Migrations replay        | `packages/database/test/migrations.test.ts` | **8 migrations**, 9 functions                                                                            |
+| OpenAPI                  | `pnpm api:openapi`                          | **105 documented paths**                                                                                 |
+
+**Live acceptance run — `node scripts/acceptance/live-m2c.mjs`, 56 checks, all passing**
+
+| Scenario                                     | Expected                                                       | Observed  |
+| -------------------------------------------- | -------------------------------------------------------------- | --------- |
+| Two stations created for a branch            | both listed with `openTickets: 0`                              | exact     |
+| Product carries its station kind             | `hot` and `bar` on the two products                            | exact     |
+| Guest orders a kebab and two lemonades       | one order, `placed`                                            | exact     |
+| Accept                                       | `confirmed`, estimate 9 min (the slowest station), two tickets | exact     |
+| Accept again                                 | 200 replay, still two tickets                                  | exact     |
+| Refuse a second order with a reason + refund | `cancelled` with a readable `rejectionReason`, one refund row  | exact     |
+| Refused order accepted afterwards            | `409`                                                          | `409`     |
+| Ticket start / ready (one of two)            | order `preparing`, not ready                                   | exact     |
+| Ready on the last station                    | order `ready`                                                  | exact     |
+| Recall                                       | ticket `in_progress`, order `preparing`, `recallCount: 1`      | exact     |
+| Extend an order that is cooking              | re-priced by the server, `items_added` edit with its reason    | exact     |
+| Staff requests a refund, staff approves it   | `201`, then `403`                                              | unchanged |
+| Manager approves                             | `approved`, note recorded, second decision `409`               | exact     |
+| Board summary and attention                  | cooking and ready counted, refund surfaced, takings > 0        | exact     |
+| Rush an order                                | `priority: 2`, first on the kitchen board                      | exact     |
+| Release a table with food in the kitchen     | `409`                                                          | `409`     |
+| History                                      | orders, totals and cancellations for the range                 | exact     |
+| Second tenant reads this order / kitchen     | `404` on both                                                  | `404`     |
+
+**Defect found and fixed in this milestone — cross-tenant reads through a superuser connection**
+
+The first live run of the new suite failed on the last two rows: a freshly created second organization
+could fetch another tenant's order detail and kitchen board with `200`. Investigation showed the cause
+was not the new code's `organization_id` filtering but the connection itself:
+
+- the application connects as the database owner, and PostgreSQL superusers **bypass row-level security**,
+  so all 40 policies in the schema were decorative at runtime;
+- tenant isolation therefore depended on every query remembering to filter, which is exactly the kind of
+  invariant that survives until someone writes a new module (this audit is about that module).
+
+Fix: `withTenant` now runs `set local role app_api` inside the transaction (ADR-0009). The migrations
+already created `app_api`, granted it the privileges the application needs and revoked the ones it must
+not have, so the role switch turned existing intent into enforcement. Evidence that the switch is real
+rather than cosmetic:
+
+- the entire API suite (99 tests, including `rls.test.ts` and the append-only grant checks) passes
+  unchanged after the switch — nothing in the application needed a privilege it should not have;
+- the live run's cross-tenant reads went from `200` to `404`, including branch-scoped reads that would
+  otherwise have returned an empty `200` (`assertBranchInScope` now proves the branch is in the tenant).
+
+**Operational note recorded while verifying.** PGlite is a single-process database. Running
+`pnpm db:migrate` while the API process holds the data directory corrupted it (the migration journal
+advanced while the tables were lost with it). The recovery is a rebuild: stop the server, delete
+`apps/api/.data/pglite`, `db:migrate`, `db:seed`, reseed the demo tenant. This is written down in
+[`DEVELOPMENT_ENVIRONMENT.md`](DEVELOPMENT_ENVIRONMENT.md) so the next person loses minutes, not a
+schema.
+
+**Not verified here, and not claimed.** A printer or KDS hardware hop, refund money movement (M3), and
+Playwright browser E2E — there is still no browser in this environment (blocker B2). The operations
+screens were exercised over HTTP (all eight routes return `200` from a production build) and through the
+API acceptance run, not through a rendered-browser interaction.

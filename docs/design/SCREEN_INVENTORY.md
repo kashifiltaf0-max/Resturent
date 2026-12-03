@@ -66,13 +66,18 @@ loop's screens are in §"Prompt-3 customer ordering screens — built (M2b)".
 
 ## Kitchen
 
-| ID         | Screen            | Route                  | Purpose                                                                      | M   | Stitch |
-| ---------- | ----------------- | ---------------------- | ---------------------------------------------------------------------------- | --- | ------ |
-| SCR-KDS-01 | Kitchen display   | `/kds`                 | Incoming tickets by station, timers, delays; dark, high-contrast, glanceable | M2  | 1      |
-| SCR-KDS-02 | Ticket detail     | `/kds/ticket/[id]`     | Item-level status, notes, station split, cancel visibility                   | M2  | 2      |
-| SCR-KDS-03 | Completed history | `/kds/history`         | Recently completed tickets, searchable for disputes                          | M2  | 3      |
-| SCR-KDS-04 | Station settings  | `/settings/kitchen`    | Stations, routing rules, printer/display assignment                          | M2  | —      |
-| SCR-KDS-05 | Preparation times | `/settings/prep-times` | Expected times per item/station; surfaced as estimates, never promises       | M2  | —      |
+| ID         | Screen                  | Route                  | Purpose                                                                                               | M   | Stitch |
+| ---------- | ----------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------- | --- | ------ |
+| SCR-KDS-01 | Kitchen display         | `/app/kitchen`         | Open tickets by station, age against estimate, delays; one obvious action per card; live over SSE     | M2c | 1      |
+| SCR-OPS-01 | Operations board        | `/app/operations`      | Acceptance, progress, lateness, today's takings; attention queue worst-first; live orders             | M2c | 0      |
+| SCR-OPS-02 | Incoming orders         | `/app/orders/incoming` | Placed-but-unaccepted orders: accept with a promise, refuse with a reason (and a refund)              | M2c | 2      |
+| SCR-OPS-03 | Order history           | `/app/orders/history`  | Date range + status, totals and cancellations for the range                                           | M2c | 3      |
+| SCR-OPS-04 | Tables                  | `/app/tables`          | Seated time, running total, food-ready flag, close & release                                          | M2c | 2      |
+| SCR-OPS-05 | Refunds & cancellations | `/app/exceptions`      | Refund requests awaiting an authorised decision, and today's cancellations                            | M2c | 1      |
+| SCR-KDS-02 | Ticket detail           | `/kds/ticket/[id]`     | Item-level status, notes, station split, cancel visibility                                            | M2  | 2      |
+| SCR-KDS-03 | Completed history       | `/kds/history`         | Recently completed tickets, searchable for disputes                                                   | M2  | 3      |
+| SCR-KDS-04 | Station settings        | `/settings/kitchen`    | Stations, routing rules, printer/display assignment                                                   | M2  | —      |
+| SCR-KDS-05 | Preparation times       | `/app/preparation`     | Per-ticket estimate against actual, worst variance first; estimates are promises, so variance matters | M2c | —      |
 
 ## Inventory manager
 

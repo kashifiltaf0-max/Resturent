@@ -4,15 +4,17 @@ An integrated restaurant operating system: guests order from a QR code, kitchens
 display, managers run menus, stock and staff, and owners read the business — on one shared data
 foundation, with AI as an intelligence layer over real operational records.
 
-**Status: M2b complete — the customer ordering loop works end to end.** A guest scans the QR code on a
-table, lands on the restaurant's live menu, chooses portions and add-ons, sees a bill priced by the
-server, sends one order (and only one, however many times they tap), and watches it move from _placed_
-to _served_ over a server-sent event stream. Staff work the same orders from a live board. Underneath:
-M1 platform (authentication, organizations, restaurants, branches, memberships, RBAC, audit logging)
-and M2 (restaurant profile, branch settings and hours, seating areas and tables, per-table QR codes,
-categories, products, variants, modifiers, versioned menus, publishing, price history).
+**Status: M2c complete — the kitchen now runs on tickets.** A guest scans the QR code on a table, orders
+from the live menu and watches the order move from _placed_ to _served_ over a server-sent event stream.
+The restaurant accepts the order (routing each dish to the station that cooks it), the pass works one
+ticket per station, and the guest's status is **derived** from those tickets rather than typed by
+anyone. Orders can be edited while they cook — re-priced by the server, recorded with a reason — and
+refunds are requested by one person and authorised by another. Underneath: M1 platform (authentication,
+organizations, restaurants, branches, memberships, RBAC, audit logging), M2 (profile, branch settings and
+hours, floor plan, per-table QR codes, catalogue, variants, modifiers, versioned menus, publishing, price
+history) and M2b (dining sessions, server-priced ordering, idempotency, tracking, reviews).
 
-Next: **M3 — payments and operations**. See
+Next: **M3 — payments**. See
 [`docs/planning/IMPLEMENTATION_TRACKER.md`](docs/planning/IMPLEMENTATION_TRACKER.md).
 
 ## Quick start
@@ -59,17 +61,18 @@ Rationale and alternatives: [`docs/engineering/TECH_STACK.md`](docs/engineering/
 
 ## Commands
 
-| Command                                                    | Does                                      |
-| ---------------------------------------------------------- | ----------------------------------------- |
-| `pnpm dev`                                                 | API + both web apps                       |
-| `pnpm dev:api` / `dev:customer` / `dev:management`         | One surface                               |
-| `pnpm check`                                               | Format, lint, types, tests (what CI runs) |
-| `pnpm build`                                               | API bundle + both apps                    |
-| `pnpm test`                                                | Vitest across all workspaces              |
-| `pnpm db:migrate` / `db:generate` / `db:reset` / `db:seed` | Schema lifecycle                          |
-| `pnpm api:openapi`                                         | Regenerate `docs/api/openapi.json`        |
-| `node scripts/acceptance/seed-demo.mjs`                    | Seed a demo restaurant + table QR URLs    |
-| `node scripts/acceptance/live-m3.mjs`                      | 53-check acceptance run, QR to review     |
+| Command                                                    | Does                                        |
+| ---------------------------------------------------------- | ------------------------------------------- |
+| `pnpm dev`                                                 | API + both web apps                         |
+| `pnpm dev:api` / `dev:customer` / `dev:management`         | One surface                                 |
+| `pnpm check`                                               | Format, lint, types, tests (what CI runs)   |
+| `pnpm build`                                               | API bundle + both apps                      |
+| `pnpm test`                                                | Vitest across all workspaces                |
+| `pnpm db:migrate` / `db:generate` / `db:reset` / `db:seed` | Schema lifecycle                            |
+| `pnpm api:openapi`                                         | Regenerate `docs/api/openapi.json`          |
+| `node scripts/acceptance/seed-demo.mjs`                    | Seed a demo restaurant + table QR URLs      |
+| `node scripts/acceptance/live-m3.mjs`                      | 53-check acceptance run, QR to review       |
+| `node scripts/acceptance/live-m2c.mjs`                     | 56-check acceptance run, kitchen operations |
 
 ## Documentation
 
@@ -104,12 +107,21 @@ freezes an immutable snapshot — a later price change does not rewrite what gue
 and every price change appends to `product_price_history`. The arithmetic (variant replaces base price,
 modifier deltas per unit, service charge, tax base) is proved by test rather than by eye.
 
-M2b is complete: **42 tables, 9 cross-tenant-safe functions, 6 append-only tables enforced by grants,
-99 automated tests and 85 documented API paths**, plus a 53-check live acceptance run. A guest request
-carries no prices — the server re-resolves every line from the published snapshot and re-prices at
-checkout; a repeated submit returns the same order instead of a second one; scanning a retired table
-code fails closed; and an order's status reaches the guest's phone as an SSE frame, not a poll.
+M2c is complete: **46 tables, 40 of them under forced Row-Level Security, 9 cross-tenant-safe functions,
+8 append-only tables enforced by grants, 115 automated tests and 105 documented API paths**, plus two
+live acceptance runs (53 checks for the guest loop, 56 for kitchen operations). A guest request carries
+no prices — the server re-resolves every line from the published snapshot and re-prices at checkout; a
+repeated submit returns the same order instead of a second one; scanning a retired table code fails
+closed; an order's status reaches the guest's phone as an SSE frame, not a poll; and a ticket marked
+ready on the kitchen board is the same fact as the guest's "ready" screen, because one function derives
+both.
 
-Not yet built, deliberately: kitchen display with station routing, online payments, POS, promotions,
-inventory, review replies. The two deferred items inside M2b — kitchen tickets and a browser-level E2E
-run — are named with their reason in [`docs/engineering/AUDIT.md` §9](docs/engineering/AUDIT.md).
+Tenant transactions run as the unprivileged `app_api` role (`set local role` inside `withTenant`), so the
+policies are enforced by the database rather than by remembering to filter. That change was made after the
+M2c live run caught a cross-tenant read; the finding, the fix and the evidence are in
+[`docs/engineering/AUDIT.md` §10](docs/engineering/AUDIT.md) and
+[ADR-0009](docs/adr/0009-tenant-transactions-run-as-app-role.md).
+
+Not yet built, deliberately: online payments and refund movement, POS order entry, promotions, inventory,
+review replies, and a browser-level E2E suite (no browser in this environment — blockers are named in
+[`docs/engineering/AUDIT.md`](docs/engineering/AUDIT.md) §4).

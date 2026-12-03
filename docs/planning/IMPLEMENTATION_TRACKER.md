@@ -161,7 +161,7 @@ options, sees exactly what they will pay, places the order once, and watches it 
 | M2b-08 | Customer web app        | ✅     | `apps/customer-web` — 10 guest screens under `/t/[token]`, mobile-first, hand-built on `@restaurant-os/ui` (Stitch is not drivable; see the audit)                                          |
 | M2b-09 | Reviews                 | ✅     | `POST /public/orders/:trackingToken/review` (served/completed only, once per order) and `GET /reviews?branchId` for staff                                                                   |
 | M2b-10 | Staff order board       | ✅     | `/app/orders` live board with the single next action per ticket, `/app/orders/[orderId]` detail, `/app/reviews`                                                                             |
-| M2b-11 | Isolation & permissions | ✅     | `test/ordering.test.ts` (17 cases) incl. cross-tenant 404s and the `order.cancel` split; `test/rls.test.ts` now covers all 35 tenant tables                                                 |
+| M2b-11 | Isolation & permissions | ✅     | `test/ordering.test.ts` (17 cases) incl. cross-tenant 404s and the `order.cancel` split; `test/rls.test.ts` covers every tenant table                                                       |
 
 **Test counts at M2b close:** `apps/api` **83 tests in 12 files** · `packages/database` **8 in 2 files** ·
 `packages/contracts` 4 · `packages/ui` 4 → **99 passing**. `docs/api/openapi.json` documents **85
@@ -180,6 +180,40 @@ read but not replied to; no push/email notifications when an order is ready.
 
 ---
 
+## M2c — Kitchen and order operations (complete)
+
+Prompt 4. Full rationale, scope decisions and the defect this milestone found are in
+[`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) §M2c and
+[`../engineering/AUDIT.md`](../engineering/AUDIT.md) §10.
+
+| ID     | Deliverable               | Status | Evidence                                                                                                                                                                                 |
+| ------ | ------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M2c-01 | Operations schema         | ✅     | `0007_operations.sql`: `kitchen_stations`, `kitchen_tickets`, `kitchen_ticket_items`, `order_edits`, `order_refunds` + 12 check constraints, RLS forced on all five, append-only revokes |
+| M2c-02 | Station routing           | ✅     | `products.station_kind` drives routing; `POST /operations/stations`, `PATCH /operations/stations/:id`; a default station is created once for a branch that has none                      |
+| M2c-03 | Accept / refuse           | ✅     | `POST /orders/:id/accept` (tickets, estimate, `accepted_by`, optimistic `version`/`If-Match`), `POST /orders/:id/reject` (`order.cancel`, reason, optional refund request)               |
+| M2c-04 | Derived order status      | ✅     | `syncOrderWithTickets` walks legal transitions only; `GET`/`POST /operations/tickets/:id/{start,ready,recall}`; recall increments `recall_count`; machine gained `ready → preparing`     |
+| M2c-05 | Kitchen display API       | ✅     | `GET /operations/kitchen/board` (priority then age, items, table, lateness), `GET /operations/branch/:id/preparation` (estimate vs actual variance)                                      |
+| M2c-06 | Order edits               | ✅     | `PATCH /orders/:id` — server-priced additions via the same `resolveBasket`, removals re-price, `order_edits` row with reason, refused once ready                                         |
+| M2c-07 | Refunds                   | ✅     | `POST /orders/:id/refunds` (capped at the bill), `POST /operations/refunds/:id/decision` (`refund.approve`, no self-approval, single decision)                                           |
+| M2c-08 | Board, attention, history | ✅     | `GET /operations/branch/:id/{board,attention,summary,history}`; attention is derived from state, never stored                                                                            |
+| M2c-09 | Table service             | ✅     | `GET /operations/branch/:id/tables` (seated time, running total, food ready), `POST /operations/sessions/:id/close` (`session.close`, refuses while cooking)                             |
+| M2c-10 | Staff realtime            | ✅     | `GET /operations/branch/:id/stream` — branch-scoped SSE carrying signals only, after the commit                                                                                          |
+| M2c-11 | Operations UI             | ✅     | `/app/operations`, `/app/kitchen`, `/app/orders/incoming`, `/app/preparation`, `/app/tables`, `/app/exceptions`, `/app/orders/history` + ticket/refund/priority actions on order detail  |
+| M2c-12 | Isolation & permissions   | ✅     | `test/operations.test.ts` (16 cases) incl. cross-tenant 404s, staff vs manager refund split; `scripts/acceptance/live-m2c.mjs` **56/56**; RLS now enforced at runtime (ADR-0009)         |
+
+**Test counts at M2c close:** `apps/api` **99 tests in 13 files** · `packages/database` **8 in 2 files** ·
+`packages/contracts` 4 · `packages/ui` 4. `docs/api/openapi.json` documents **105 paths**. Live runs:
+`live-m3.mjs` **53/53**, `live-m2c.mjs` **56/56**.
+
+**Gates:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` — all green;
+`pnpm build` renders **40 management routes** and **11 guest routes**.
+
+**Known gaps (deliberate).** No printer/POS integration for tickets; refunds are authorised but no money
+moves until M3; the KDS is a responsive web board, not a dedicated always-on display mode; preparation
+estimates are per station, not per product (recipe-level prep times arrive with M4).
+
+---
+
 ## Workstreams
 
 Twenty-one workstreams from the Master Plan brief. "Owner" is the responsibility area, not a person.
@@ -194,9 +228,9 @@ Twenty-one workstreams from the Master Plan brief. "Owner" is the responsibility
 | WS-06 | QR & tables                  | Table registry, QR issue/rotate, session lifecycle               | M2, M2b | ✅    | WS-03         |
 | WS-07 | Products & menus             | Catalogue, categories, modifiers, pricing, availability          | M1, M2  | ✅    | M1-01         |
 | WS-08 | Orders & checkout            | Order lifecycle, snapshots, status history                       | M2b     | ✅    | WS-07         |
-| WS-09 | Kitchen display              | Ticket routing, stations, timers, realtime                       | M2b     | 🚧    | WS-08         |
+| WS-09 | Kitchen display              | Ticket routing, stations, timers, realtime                       | M2c     | ✅    | WS-08         |
 | WS-10 | POS                          | Order entry, bills, payments, receipts                           | M3      | ⏸     | WS-08, WS-11  |
-| WS-11 | Payments                     | Provider abstraction, webhooks, idempotency, refunds             | M3      | ⏸     | WS-08         |
+| WS-11 | Payments                     | Provider abstraction, webhooks, idempotency, refunds             | M3      | 🚧    | WS-08         |
 | WS-12 | Inventory                    | Ingredients, units, balances, movement ledger                    | M4      | ⏸     | Schema, WS-07 |
 | WS-13 | Recipes & BOM                | Versioned recipes, costing, consumption                          | M4      | ⏸     | WS-12         |
 | WS-14 | Procurement                  | Suppliers, purchase orders, goods receipt                        | M4      | ⏸     | WS-12         |

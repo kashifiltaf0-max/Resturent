@@ -645,6 +645,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
           isActive: row.isActive,
           isFeatured: row.isFeatured,
           sortOrder: row.sortOrder,
+          stationKind: row.stationKind,
           variantCount: (variants.get(row.id) ?? []).length,
         })),
       };
@@ -710,6 +711,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
             isActive: body.isActive ?? true,
             isFeatured: body.isFeatured ?? false,
             sortOrder: body.sortOrder ?? 0,
+            stationKind: body.stationKind ?? 'hot',
           })
           .returning();
 
@@ -807,6 +809,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
             ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
             ...(body.isFeatured !== undefined ? { isFeatured: body.isFeatured } : {}),
             ...(body.sortOrder !== undefined ? { sortOrder: body.sortOrder } : {}),
+            ...(body.stationKind !== undefined ? { stationKind: body.stationKind } : {}),
             ...(body.imageAssetId !== undefined ? { imageAssetId: body.imageAssetId } : {}),
           })
           .where(eq(products.id, productId))
@@ -1031,6 +1034,7 @@ export async function catalogRoutes(app: FastifyInstance): Promise<void> {
       isActive: product.isActive,
       isFeatured: product.isFeatured,
       sortOrder: product.sortOrder,
+      stationKind: product.stationKind,
       variantCount: (variants.get(product.id) ?? []).length,
       variants: variants.get(product.id) ?? [],
       modifierGroups: attachedIds
@@ -1378,6 +1382,7 @@ interface CreateProductBody {
   isActive?: boolean;
   isFeatured?: boolean;
   sortOrder?: number;
+  stationKind?: 'hot' | 'cold' | 'bar' | 'dessert' | 'pass' | 'other';
   variants?: { name: string; price: string; isDefault?: boolean }[];
   modifierGroupIds?: string[];
   imageAssetId?: string | null;
