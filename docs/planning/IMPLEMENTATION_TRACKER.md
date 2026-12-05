@@ -21,17 +21,21 @@ and this file tracks their state. Where the two disagree, the plan wins until it
 
 ## Milestones
 
-| ID  | Milestone                 | State           | Exit criteria                                                                                                   |
-| --- | ------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------- |
-| M0  | Engineering foundation    | ✅ **Complete** | Repo, tooling, DB + migrations, env management, lint/types/tests, API docs, design system, screen inventory, CI |
-| M1  | Platform core             | ✅ **Complete** | Auth, organizations, branches, memberships, RBAC, audit log — with tenant-isolation tests                       |
-| M2  | Restaurant & catalogue    | ✅ **Complete** | Restaurant profile, hours, tables, QR, categories, products, modifiers, menus, publishing, price history        |
-| M2b | Customer ordering loop    | ✅ **Complete** | QR → menu → cart → order → kitchen → tracked status, end to end                                                 |
-| M3  | Payments and operations   | ⏸ Deferred      | Payment adapters, POS, tables, refunds, operational reports                                                     |
-| M4  | Inventory and procurement | ⏸ Deferred      | Ingredients, recipe versioning, stock movements, purchasing, wastage, reconciliation                            |
-| M5  | Business intelligence     | ⏸ Deferred      | Financial calculations, profitability, branch analytics, customer insights                                      |
-| M6  | AI intelligence           | ⏸ Deferred      | Tool registry, grounded analytics, recommendations, forecasting, approvals                                      |
-| M7  | Production readiness      | ⏸ Deferred      | Multi-branch hardening, load/security testing, offline resilience, backup restore, pilot                        |
+| ID  | Milestone                 | State            | Exit criteria                                                                                                   |
+| --- | ------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------- |
+| M0  | Engineering foundation    | ✅ **Complete**  | Repo, tooling, DB + migrations, env management, lint/types/tests, API docs, design system, screen inventory, CI |
+| M1  | Platform core             | ✅ **Complete**  | Auth, organizations, branches, memberships, RBAC, audit log — with tenant-isolation tests                       |
+| M2  | Restaurant & catalogue    | ✅ **Complete**  | Restaurant profile, hours, tables, QR, categories, products, modifiers, menus, publishing, price history        |
+| M2b | Customer ordering loop    | ✅ **Complete**  | QR → menu → cart → order → kitchen → tracked status, end to end                                                 |
+| M3  | Payments, billing and POS | ✅ **Complete**¹ | Provider seam (no live provider), bills, refunds, receipts, shifts, ledger, daily closing                       |
+| M4  | Inventory and procurement | ⏸ Deferred       | Ingredients, recipe versioning, stock movements, purchasing, wastage, reconciliation                            |
+| M5  | Business intelligence     | ⏸ Deferred       | Financial calculations, profitability, branch analytics, customer insights                                      |
+| M6  | AI intelligence           | ⏸ Deferred       | Tool registry, grounded analytics, recommendations, forecasting, approvals                                      |
+| M7  | Production readiness      | ⏸ Deferred       | Multi-branch hardening, load/security testing, offline resilience, backup restore, pilot                        |
+
+¹ Complete against a **simulated** provider: the adapter seam, webhooks, idempotency and the ledger are
+built and tested, but no live processor is configured or reachable from this environment, so no live
+payment is claimed to work. Employee records (M3-07) remain with WS-18.
 
 Milestone contents, deliverables and exit criteria are defined in
 [`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) §5. The dependency order above
@@ -214,6 +218,42 @@ estimates are per station, not per product (recipe-level prep times arrive with 
 
 ---
 
+## M3 — Payments, billing and POS (complete)
+
+Prompt 5. Rationale, the provider caveat and the money model are in
+[`../DEVELOPMENT_MASTER_PLAN.md`](../DEVELOPMENT_MASTER_PLAN.md) §M3 and
+[`../engineering/AUDIT.md`](../engineering/AUDIT.md) §11.
+
+| ID    | Deliverable          | Status | Evidence                                                                                                                                                                                  |
+| ----- | -------------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M3-01 | Provider abstraction | ✅     | `apps/api/src/modules/payments/provider.ts`: one `PaymentProvider` interface, `cash`/`manual`/`simulated` adapters; `stripe` is refused at startup rather than silently downgraded        |
+| M3-02 | Webhooks             | ✅     | `POST /payments/webhooks/:provider` — HMAC-SHA256 over the raw body, `payment_webhook_events` unique on `(provider, provider_event_id)`, duplicates keyed on **verified** deliveries only |
+| M3-03 | Capture and refunds  | ✅     | Authorise → capture → refund over an append-only `payment_transactions`; refund cannot exceed the captured remainder (DB check + service guard); `payment.refund` is a manager permission |
+| M3-04 | Shift reconciliation | ✅     | `pos_shifts` with float, cash, refunds and counted cash; the server computes variance; a shift cannot close twice; `shift.close` needed                                                   |
+| M3-05 | Bills and splits     | ✅     | Totals derived from frozen `bill_items`; split sums to the bill total and voids the source; partial payments across methods; a settled bill cannot be voided (409)                        |
+| M3-06 | Receipts             | ✅     | One receipt per payment, numbered `R-0001` per branch, with a frozen JSON snapshot; reprint reads the snapshot, never recomputes                                                          |
+| M3-07 | Employees            | ⏸      | WS-18, not in this milestone: shifts reference the opening user, not a staff record                                                                                                       |
+| M3-08 | Reconciliation       | ✅     | `reconcile()` compares the payment cache with the ledger and reports divergence with a per-payment detail; it never repairs                                                               |
+| M3-09 | Money precision      | ✅     | `numeric(14,4)` in the database, decimal strings over the wire, formatting only in the UI                                                                                                 |
+| M3-10 | POS UI               | ✅     | `/app/pos` + bill, payment method, payment status, receipt, refund, ledger, closing — eight screens, 40 → 48 routes                                                                       |
+| M3-11 | No card data         | ✅     | No PAN/CVV/expiry column anywhere; payments keep `card_brand`/`card_last4`; a test posts a full PAN + CVV and proves neither is stored nor echoed                                         |
+| M3-12 | Demo data            | ✅     | `scripts/acceptance/seed-demo.mjs` opens a shift, bills a table, takes cash with change and a simulated card payment, so the screens are not empty on first run                           |
+
+**Test counts at M3 close:** `apps/api` **111 tests in 14 files** · `packages/database` **8 in 2 files** ·
+`packages/contracts` 4 · `packages/ui` 4. `docs/api/openapi.json` documents **128 paths**. Live runs:
+`live-pos.mjs` **106/106**, `live-m3.mjs` 53/53, `live-m2c.mjs` 56/56.
+
+**Gates:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build` — all green;
+`pnpm build` renders **48 management routes** and **11 guest routes**.
+
+**Known gaps (deliberate).** No live provider (see the caveat above); receipts are print-ready HTML with a
+snapshot, not PDFs; no outbox-driven payment notifications; no printer or cash-drawer hardware integration;
+staff attribution on a shift is a user, not an employee record; and there is no browser end-to-end test for
+the till because no browser is available here — the eight screens were compiled and exercised through the
+API contract only.
+
+---
+
 ## Workstreams
 
 Twenty-one workstreams from the Master Plan brief. "Owner" is the responsibility area, not a person.
@@ -229,8 +269,8 @@ Twenty-one workstreams from the Master Plan brief. "Owner" is the responsibility
 | WS-07 | Products & menus             | Catalogue, categories, modifiers, pricing, availability          | M1, M2  | ✅    | M1-01         |
 | WS-08 | Orders & checkout            | Order lifecycle, snapshots, status history                       | M2b     | ✅    | WS-07         |
 | WS-09 | Kitchen display              | Ticket routing, stations, timers, realtime                       | M2c     | ✅    | WS-08         |
-| WS-10 | POS                          | Order entry, bills, payments, receipts                           | M3      | ⏸     | WS-08, WS-11  |
-| WS-11 | Payments                     | Provider abstraction, webhooks, idempotency, refunds             | M3      | 🚧    | WS-08         |
+| WS-10 | POS                          | Order entry, bills, payments, receipts                           | M3      | ✅    | WS-08, WS-11  |
+| WS-11 | Payments                     | Provider abstraction, webhooks, idempotency, refunds             | M3      | ✅    | WS-08         |
 | WS-12 | Inventory                    | Ingredients, units, balances, movement ledger                    | M4      | ⏸     | Schema, WS-07 |
 | WS-13 | Recipes & BOM                | Versioned recipes, costing, consumption                          | M4      | ⏸     | WS-12         |
 | WS-14 | Procurement                  | Suppliers, purchase orders, goods receipt                        | M4      | ⏸     | WS-12         |

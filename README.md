@@ -4,17 +4,28 @@ An integrated restaurant operating system: guests order from a QR code, kitchens
 display, managers run menus, stock and staff, and owners read the business — on one shared data
 foundation, with AI as an intelligence layer over real operational records.
 
-**Status: M2c complete — the kitchen now runs on tickets.** A guest scans the QR code on a table, orders
-from the live menu and watches the order move from _placed_ to _served_ over a server-sent event stream.
-The restaurant accepts the order (routing each dish to the station that cooks it), the pass works one
-ticket per station, and the guest's status is **derived** from those tickets rather than typed by
-anyone. Orders can be edited while they cook — re-priced by the server, recorded with a reason — and
-refunds are requested by one person and authorised by another. Underneath: M1 platform (authentication,
-organizations, restaurants, branches, memberships, RBAC, audit logging), M2 (profile, branch settings and
-hours, floor plan, per-table QR codes, catalogue, variants, modifiers, versioned menus, publishing, price
-history) and M2b (dining sessions, server-priced ordering, idempotency, tracking, reviews).
+**Status: M3 complete — the till now takes money.** A guest scans the QR code on a table, orders from the
+live menu and watches the order move from _placed_ to _served_ over a server-sent event stream. The
+kitchen works one ticket per station and the guest's status is **derived** from those tickets. At the
+counter, an authorised member of staff opens a shift with a float, bills a table or a counter sale, takes
+cash (with change) or a card on the terminal, issues a numbered receipt, refunds part of it with a reason,
+and closes the day against a count — with every capture, refund and void appended to a ledger that cannot
+be edited, and a reconciliation that reports disagreement instead of hiding it.
 
-Next: **M3 — payments**. See
+**No live payment provider is operational.** The adapter seam is real (`cash`, `manual`, `simulated`), the
+webhook path verifies an HMAC signature and deduplicates replays, and `PAYMENT_PROVIDER=stripe` is
+refused at startup rather than silently simulated. Every payment the demo takes is stamped `is_simulated`
+and reported as `mode: 'simulated'`, `verifiedAgainstProvider: false`. There are no keys and no network
+reachable to a processor here, so no card has been charged — see
+[ADR-0010](docs/adr/0010-payments-provider-seam-and-ledger.md).
+
+Underneath: M1 platform (authentication, organizations, restaurants, branches, memberships, RBAC, audit
+logging), M2 (profile, settings, hours, floor plan, QR codes, catalogue, variants, modifiers, versioned
+menus, publishing, price history), M2b (dining sessions, server-priced ordering, idempotency, tracking,
+reviews), M2c (stations, tickets, edits, refund decisions, table service) and M3 (bills, payments,
+receipts, shifts, ledger, closing).
+
+Next: **M4 — inventory and procurement**. See
 [`docs/planning/IMPLEMENTATION_TRACKER.md`](docs/planning/IMPLEMENTATION_TRACKER.md).
 
 ## Quick start
@@ -94,7 +105,7 @@ Foundation (M0) is complete and green. The three specifications that gated produ
 | Spec                                                               | Version | Content                                                       |
 | ------------------------------------------------------------------ | ------- | ------------------------------------------------------------- |
 | [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md)         | v1.0    | Modules, boundaries, flows, API, tenancy/security, AI, events |
-| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)                 | v1.3    | 114-table target (42 live), RLS, ledgers, indexing, retention |
+| [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)                 | v1.5    | 114-table target (54 live), RLS, ledgers, indexing, retention |
 | [docs/DEVELOPMENT_MASTER_PLAN.md](docs/DEVELOPMENT_MASTER_PLAN.md) | v1.0    | M0–M7 with deliverables, acceptance criteria and gates        |
 
 Platform foundation (M1) is complete: a live end-to-end run covers register → organization →
@@ -122,6 +133,16 @@ M2c live run caught a cross-tenant read; the finding, the fix and the evidence a
 [`docs/engineering/AUDIT.md` §10](docs/engineering/AUDIT.md) and
 [ADR-0009](docs/adr/0009-tenant-transactions-run-as-app-role.md).
 
-Not yet built, deliberately: online payments and refund movement, POS order entry, promotions, inventory,
+M3 is complete: **54 tables, 48 under forced Row-Level Security, 11 append-only tables enforced by grants,
+127 automated tests and 128 documented API paths**, plus a third live acceptance run (**106 checks** for
+the till). Money is `numeric(14,4)` end to end; `payment_transactions` is the append-only truth and
+`payments.status` a cache derived from it, so reconciliation compares two independently written records
+and reports any divergence rather than repairing it. A refund cannot exceed the captured remainder — a
+check constraint says so as well as the service. A retried tap, a redelivered webhook and a double-submit
+all converge on the payment that already exists. No column anywhere holds a card number, CVV or expiry;
+a test posts a full PAN to the cash endpoint to prove it is neither stored nor echoed.
+
+Not yet built, deliberately: a **live** payment provider (see above), employee records and shift rosters
+(WS-18), PDF receipts and printer/cash-drawer hardware, POS keypad order entry, promotions, inventory,
 review replies, and a browser-level E2E suite (no browser in this environment — blockers are named in
 [`docs/engineering/AUDIT.md`](docs/engineering/AUDIT.md) §4).

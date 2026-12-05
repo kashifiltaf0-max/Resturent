@@ -2,8 +2,7 @@
 
 **Document type:** database specification (PostgreSQL)
 **Product:** ServeMind — Restaurant OS
-**Version:** 1.4 — M2c implemented (kitchen tickets, order edits, refund decisions, live table service)
-alongside the target model
+**Version:** 1.5 — M3 implemented (payments, bills, receipts, shifts, ledger) alongside the target model
 **Status:** Approved for implementation
 **Inputs:** [`PRD.md`](PRD.md), [`SYSTEM_ARCHITECTURE.md`](SYSTEM_ARCHITECTURE.md)
 
@@ -111,13 +110,13 @@ column and the trigger.
 
 ### C.0 Implementation status
 
-**46 of the 114 tables exist today**, counted from `information_schema` against a freshly migrated
+**54 of the 114 tables exist today**, counted from `information_schema` against a freshly migrated
 database: 16 from M1 (`0001_platform_foundation`), 19 from M2 (`0003_catalog_menus_and_floor`), 6 from
-M2b (`0006_ordering_and_sessions`) and 5 from M2c (`0007_operations`). This document remains the target
-model for the full product; where the two differ, the difference is deliberate and recorded here so the
-doc never drifts into fiction.
+M2b (`0006_ordering_and_sessions`), 5 from M2c (`0007_operations`) and 8 from M3 (`0008_payments`). This
+document remains the target model for the full product; where the two differ, the difference is
+deliberate and recorded here so the doc never drifts into fiction.
 
-Row-Level Security is enabled **and forced** on 40 of those 46 tables; the six without it are the global
+Row-Level Security is enabled **and forced** on 48 of those 54 tables; the six without it are the global
 reference tables (`permissions`) and the lookup-only tables whose rows are not tenant-owned. Tenant
 transactions drop to the unprivileged `app_api` role, which is what makes the policies binding — see
 §C.0.5.
@@ -163,8 +162,8 @@ transactions drop to the unprivileged `app_api` role, which is what makes the po
 
 **Row-level security** is enabled _and forced_ on every tenant-owned table — 10 from M1
 (`organizations`, `organization_settings`, `restaurants`, `branches`, `memberships`,
-`user_role_assignments`, `invitations`, `roles`, `audit_logs`, `outbox_events`), all 19 from M2 and all
-6 from M3 (35 in total, asserted table-by-table in `apps/api/test/rls.test.ts`). A guest request is no
+`user_role_assignments`, `invitations`, `roles`, `audit_logs`, `outbox_events`), all 19 from M2, 6 from
+M2b, 5 from M2c and all 8 from M3 (48 in total, asserted table-by-table in `apps/api/test/rls.test.ts`). A guest request is no
 exception: the table token resolves to exactly one organization, and that organization is bound with
 `set_config` before any query runs.
 The policy reads `app.current_organization_id()` from the session variable `app.organization_id`, so a
@@ -173,9 +172,11 @@ tenant's rows. `users`, `user_profiles`, `sessions`, `password_reset_tokens`, `p
 `role_permissions` are intentionally global: they are either platform-wide catalogues or belong to a
 person rather than a tenant, and are only ever reached through a membership check.
 
-**Six tables are append-only for the application role.** `audit_logs`, `outbox_events`,
-`menu_versions`, `product_price_history`, `order_status_history` and `order_item_modifiers` are granted
-`select`/`insert` only: no `update`, no `delete`. History that can be rewritten is not history. Because migrations
+**Eleven tables are append-only for the application role.** `audit_logs`, `outbox_events`,
+`menu_versions`, `product_price_history`, `order_status_history`, `order_item_modifiers`,
+`kitchen_ticket_items`, `order_edits`, `payment_transactions`, `bill_items` and `receipts` are granted
+`select`/`insert` only: no `update`, no `delete`. `payment_webhook_events` is the one payments table that
+keeps `update` — it carries delivery and processing state — and loses `delete`. History that can be rewritten is not history. Because migrations
 `GRANT ... ON ALL TABLES` as they add tables, **every new migration must re-apply the revoke** — see
 `test/rls.test.ts`, which asserts the grants through `information_schema.role_table_grants` so a
 missing revoke fails the build rather than the audit.
@@ -201,10 +202,12 @@ membership row itself.
 **Seeded access control.** `seeds/0001_access_control.sql` seeds 21 M1 permissions;
 `seeds/0002_catalog_permissions.sql` adds 11 catalogue/menu/floor permissions;
 `seeds/0003_order_permissions.sql` adds 4 ordering permissions (`order.read`, `order.update_status`,
-`order.cancel`, `review.read`) for **36 total**. System role grants: **owner 36, administrator 33,
-manager 25, staff 10** — asserted in `packages/database/test/seeds.test.ts`, because a role that quietly
-gains a permission changes who can edit prices or cancel a ticket. Staff may move an order along its
-path but **not** cancel it: cancellation is a money decision and holds its own permission.
+`order.cancel`, `review.read`); `seeds/0004_operations_permissions.sql` adds 6 operations permissions;
+`seeds/0005_payments_permissions.sql` adds 9 payments permissions for **51 total**. System role grants:
+**owner 51, administrator 48, manager 40, staff 21** — asserted in `packages/database/test/seeds.test.ts`,
+because a role that quietly gains a permission changes who can edit prices, cancel a ticket or hand money
+back. Staff may move an order along its path but **not** cancel it, and may take a payment but **not**
+void a bill or refund one: both are money decisions with their own permissions.
 
 #### C.0.3 M3 — guest ordering and dining sessions (`0006`)
 
@@ -236,6 +239,48 @@ gets built then, with its own expiry policy.
 
 **Duplicate-organization guard.** `organizations.slug` is unique; the API checks before inserting and
 answers `409` with the offending address rather than letting the unique index surface as a `500`.
+
+#### C.0.3b M2c and M3 — operations and money (`0007`, `0008`)
+
+M2c added kitchen stations, tickets, ticket items, order edits and refund requests; M3 added the eight
+tables that hold money. The M3 tables are worth reading together, because what is _not_ in them is the
+design:
+
+| Table                    | Purpose                                                                                      | Deliberate difference from the target model                                                                 |
+| ------------------------ | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `bills`                  | What a table or a counter sale owes: totals, `status`, `version`, void trail                 | No `invoice` table — a bill _is_ the invoice; a fiscal-document adapter belongs to a tax regime, not here   |
+| `bill_items`             | Frozen lines copied from the order at the moment the bill opened (append-only)               | Order edits after billing add lines; they never rewrite a billed line                                       |
+| `payments`               | One attempt to take money: method, amount, tip, status, `provider_reference`, `is_simulated` | Card data stops at `card_brand`/`card_last4`; there is no column for a PAN, CVV or expiry anywhere          |
+| `payment_transactions`   | The append-only ledger: `authorise`, `capture`, `refund`, `void`, `chargeback`, `fee`        | Target model had a single `transactions` table; splitting the ledger from the attempt made status cacheable |
+| `payment_methods`        | Per-branch enabled methods with a provider hint and a `config` blob                          | Provider credentials live in the environment, never in `config`                                             |
+| `payment_webhook_events` | Raw provider callbacks, one row per `(provider, provider_event_id)`                          | Keeps `update` for processing state; loses `delete`                                                         |
+| `receipts`               | One per payment, numbered `R-0001` per branch, with a frozen `snapshot` (append-only)        | Not a PDF store: the snapshot is the printable content, so a reprint can never disagree with the original   |
+| `pos_shifts`             | Float, cash and refund totals, counted cash, variance, one open shift per branch             | No employee FK (M3-04 attribution is the opening user); no cash-drawer event table                          |
+
+**Constraints the schema carries instead of the application:**
+
+- `pos_shifts (branch_id) where status = 'open'` is unique, so two drawers cannot be open at once no
+  matter what the UI does.
+- `payments (organization_id, idempotency_key)` and `payments (provider, provider_reference)` are unique,
+  so a retried tap or a redelivered callback cannot become a second payment.
+- `payment_webhook_events (provider, provider_event_id)` is unique; `payment_transactions.provider_event_id`
+  is unique where present, so a replayed capture cannot write a second ledger row.
+- `payments.refunded_amount <= payments.amount` and `payments.amount > 0` are check constraints, so a
+  refund over the captured amount is refused by the database as well as the service.
+- `receipts (payment_id)` is unique: one receipt per payment, and issuing is idempotent because the row
+  already exists.
+- `bills (dining_session_id) where status <> 'void'` is unique, so a table cannot accidentally hold two
+  live bills for the same sitting.
+- Bill and receipt numbers are allocated as `max(number) + 1` per branch inside the same transaction that
+  inserts the row, with the `(branch_id, number)` unique index as the backstop.
+
+**What M3 deliberately did not build.** `employees`, `employee_assignments` and the schedules that would
+attribute a shift to a person are WS-18; the till records the user, which is honest for a single-branch
+demo and wrong for a real roster, so it is named rather than faked. `refund_approvals` as a separate
+table was not needed: an approved refund is a `payment_transactions` row with an actor, and M2c's
+`order_refunds` remains what it always was — a _request_ that moves no money until a payment is refunded.
+Provider credentials, webhook signing secrets and the cash-drawer hardware are outside the database by
+design (ADR-0010).
 
 ### C.0.4 Creation order and deferred foreign keys
 

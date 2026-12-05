@@ -28,7 +28,7 @@ Source of truth for **ServeMind** — a multi-tenant, multi-branch Restaurant Op
 | -------------------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------- |
 | [PRD.md](PRD.md)                                         | ✅ Authoritative, v1.0                                                    | Imported from Drive `Resturent`          |
 | [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md)         | ✅ Authored, v1.0 — modules, boundaries, flows, API, security, AI, events | Derived from PRD + brief                 |
-| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)                 | ✅ Authored, v1.3 — 114-table target (42 live), RLS, ledgers, retention   | Derived from PRD + architecture          |
+| [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)                 | ✅ Authored, v1.5 — 114-table target (54 live), RLS, ledgers, retention   | Derived from PRD + architecture          |
 | [DEVELOPMENT_MASTER_PLAN.md](DEVELOPMENT_MASTER_PLAN.md) | ✅ Authored, v1.0 — milestones M0–M7 with acceptance criteria             | Derived from PRD + architecture + schema |
 
 All four specifications are now present and consistent with each other and with the foundation that was
@@ -52,6 +52,7 @@ original commissions and are historical. Product work is unblocked: M1 starts wi
 | [engineering/DATABASE_CONVENTIONS.md](engineering/DATABASE_CONVENTIONS.md)       | Tenancy, types, indexing, migration rules (elaborates DATABASE_SCHEMA.md)  |
 | [engineering/DESIGN_SYSTEM.md](engineering/DESIGN_SYSTEM.md)                     | Tokens, components, states, accessibility, density                         |
 | [engineering/TESTING_STRATEGY.md](engineering/TESTING_STRATEGY.md)               | Layers, what must be tested, milestone gates                               |
+| [engineering/PAYMENTS.md](engineering/PAYMENTS.md)                               | Provider seam, money model, ledger, webhooks, refunds, shift close         |
 | [api/openapi.json](api/openapi.json)                                             | Generated API contract (committed; diffed in review)                       |
 
 ## Design

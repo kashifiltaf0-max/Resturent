@@ -20,6 +20,7 @@ import { publicRoutes } from './modules/menus/public.routes';
 import { guestOrderRoutes } from './modules/orders/guest.routes';
 import { orderRoutes } from './modules/orders/orders.routes';
 import { operationsRoutes } from './modules/operations/operations.routes';
+import { paymentsRoutes } from './modules/payments/payments.routes';
 import { organizationRoutes } from './modules/organizations/organizations.routes';
 import { restaurantRoutes } from './modules/restaurants/restaurants.routes';
 import { roleRoutes } from './modules/roles/roles.routes';
@@ -184,6 +185,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
       // Kitchen, table service, edits and refunds. Separate from `orderRoutes` so the guest-facing
       // ordering module stays about ordering, and this one stays about running service.
       await versioned.register(operationsRoutes);
+
+      // M3: money. The till, bills, the payment ledger, receipts and the cash drawer. The module owns
+      // the provider seam, and reports honestly that no live provider is wired in this build.
+      await versioned.register(paymentsRoutes);
 
       versioned.get(
         '/',

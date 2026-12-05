@@ -28,3 +28,4 @@ export * from './catalog';
 export * from './ordering';
 export * from './platform';
 export * from './operations';
+export * from './payments';

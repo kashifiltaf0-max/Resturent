@@ -68,7 +68,7 @@ describe('database foundation', () => {
     // 0000 foundation, 0001 platform tables, 0002 auth lookups, 0003 catalogue/menu/floor,
     // 0004 public menu lookups, 0005 restaurant profile fields, 0006 guest ordering,
     // 0007 kitchen operations.
-    expect(applied[0]?.count).toBe('8');
+    expect(applied[0]?.count).toBe('9');
   });
 
   it('answers ping for readiness checks', async () => {

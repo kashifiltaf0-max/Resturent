@@ -87,7 +87,7 @@ ships a partial slice into production without its tests.
 | M2  | Restaurant & catalogue     | ✅ **Complete** (this milestone)   | Profiles, hours, tables, QR, categories, products, menus, publishing | A manager configures a restaurant, builds a menu and publishes it; a scan opens that table's menu |
 | M2b | Customer ordering loop     | ✅ Complete (M2b-07/11 deferred)   | QR → menu → cart → order → status                                    | A guest places an order from a QR and sees it progress to _served_                                |
 | M2c | Kitchen & order operations | ✅ Complete                        | Stations, tickets, KDS, edits, refunds, table service                | The kitchen runs the queue on tickets; the guest's status is derived from them, never typed       |
-| M3  | Payments and operations    | ⏸ Deferred                         | Payments, refunds, POS, tables, staff                                | Money in, money out, shift closes to zero variance                                                |
+| M3  | Payments, billing and POS  | ✅ **Complete** (no live provider) | Provider seam, bills, refunds, receipts, shifts, ledger              | Money in, money out, shift closes to an explained variance                                        |
 | M4  | Inventory and procurement  | ⏸ Deferred                         | Ingredients, recipes, ledger, purchasing, wastage                    | Selling a dish deducts the correct stock at the correct cost                                      |
 | M5  | Business intelligence      | ⏸ Deferred                         | Financial analytics, customers, reviews, campaigns                   | Owner dashboard matches independently computed numbers                                            |
 | M6  | AI intelligence            | ⏸ Deferred                         | Tool registry, grounded Q&A, recommendations, approvals              | Every AI figure traces to a tool call; no write without approval                                  |
@@ -394,7 +394,7 @@ management routes, 11 guest routes), OpenAPI at 105 paths, live runs 53/53 (M2b)
 
 ---
 
-### M3 — Payments and operations ⏸
+### M3 — Payments, billing and POS ✅
 
 **Objective:** money is collected and reconciled, the counter runs on the same data as the guest app.
 
@@ -421,11 +421,52 @@ management routes, 11 guest routes), OpenAPI at 105 paths, live runs 53/53 (M2b)
 | M3-07 Employees            | Staff records link to optional logins; shift assignment drives POS attribution; terminated staff cannot open a shift                                                  |
 | M3-08 Reconciliation job   | Nightly job compares `payments` against `payment_transactions` and reports divergence instead of correcting silently                                                  |
 
+**Delivered.** Migration `0008_payments.sql` adds eight tables — `bills`, `bill_items`, `payments`,
+`payment_transactions`, `payment_methods`, `payment_webhook_events`, `receipts`, `pos_shifts` — with RLS
+forced on every one, 118 columns across the eight tables, 23 check constraints and three additions to the append-only set
+(`payment_transactions`, `receipts`, `bill_items`: eleven tables now reject `UPDATE` and `DELETE` by
+privilege). `seeds/0005_payments_permissions.sql` adds nine permissions (42 → 51) and grants them to
+owner, administrator, manager and staff — 51/48/40/21 grants respectively. The API grew 23 documented
+paths (105 → 128) in a new `payments` module. `test/payments.test.ts` adds **12 cases** (111 across 14
+files) and `scripts/acceptance/live-pos.mjs` runs **106 checks** against a running API: a shift, a bill
+built from live orders, a cash payment with change, a card payment on the simulated adapter through
+authorise → capture, a partial refund, a receipt reprint, a split, a refused void and a close with a
+recorded variance. The management app gained eight screens (till, bill, payment method, payment status,
+receipt, refund, ledger, closing) — 40 → 48 routes.
+
+**The provider question, stated plainly.** No payment provider is operational. `PAYMENT_PROVIDER` accepts
+`none` (cash only), `manual` and `simulated`; setting it to `stripe` is recognised and **refused at
+startup** rather than silently falling back, because there are no keys and no network here to test
+against. Every API response that describes the provider says so (`mode: 'simulated'`,
+`verifiedAgainstProvider: false`), the screens put a banner on screen, and each simulated payment is
+stamped `is_simulated` in the database so a demo can never be mistaken for a transaction. The seam is
+real — an adapter is a TypeScript interface with five methods, and the contract test runs it against a
+stub — but "operational" would be a claim this environment cannot support.
+
+**How the money model works.** `payment_transactions` is the truth: an append-only row for each
+authorise, capture, refund, void, chargeback and fee, written only by the service that also moves the
+payment. `payments.status` is a read cache derived from those rows; `reconcile()` compares the cache with
+the ledger for a branch and **reports** divergence without repairing it, because a reconciler that
+silently fixes what it finds is a reconciler that hides a bug. Order status and payment status are
+separate state machines: an order can be `served` while its bill is unpaid, and a bill can be `paid`
+while a refund sits in `pending` approval. Money is `numeric(14,4)` end to end — no floats, no rounding
+in the client — and every mutation carries an idempotency key so a retried tap cannot take two payments.
+
+**Deliberately not delivered.** M3-07 (employee records, assignments, shift schedules) is WS-18 and was
+not in this prompt's scope; `pos_shifts` therefore reference the user who opened them, not a staff
+record. Receipts are HTML reprint views with a frozen JSON snapshot, not PDFs — a PDF needs a renderer
+this environment cannot install and a printer nobody can test. Outbox-driven payment notifications are
+not built: the SSE signal tells an open till that something changed, and that is all a screen in this
+demo consumes.
+
 **Dependencies:** M2 (orders), M1 (RBAC for approvals); schema §C.13–C.14, §C.4.
 
-**Exit criteria:** full demo day simulated end to end (guest order → cash and card payment → shift close
-with zero unexplained variance); refunds reflected in reports; webhook replay test green; no card data
-stored anywhere (asserted by test scanning persisted payloads).
+**Exit criteria (met, with the provider caveat above):** a demo day runs end to end — guest order → bill →
+cash and simulated card payment → receipt → refund → shift close with a variance the manager typed in;
+refunds appear in the ledger, the day's summary and the payment mix; webhook replay is deduplicated on
+verified deliveries only (`test/payments.test.ts`); and no card field exists in the schema — the payment
+row keeps `card_brand` and `card_last4` and nothing else, and a test posts a full PAN and CVV to the cash
+endpoint to prove neither is stored nor echoed back.
 
 ---
 

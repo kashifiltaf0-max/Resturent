@@ -443,3 +443,64 @@ schema.
 Playwright browser E2E — there is still no browser in this environment (blocker B2). The operations
 screens were exercised over HTTP (all eight routes return `200` from a production build) and through the
 API acceptance run, not through a rendered-browser interaction.
+
+---
+
+## 11. M3 verification — payments, billing and POS
+
+**What was built.** Migration `0008_payments.sql` (8 tables, RLS forced on all 8, 23 check constraints,
+10 unique indexes (five of them partial), three tables added to the append-only set — eleven now), seed
+`0005_payments_permissions.sql` (9 permissions → 51), a `payments` API module (23 documented paths,
+105 → 128), eight management screens (till, bill, payment method, payment status, receipt, refund, ledger,
+closing) and `scripts/acceptance/seed-demo.mjs` extended to open a shift, bill a table, take cash with
+change and a simulated card payment, so every screen has data on first run.
+
+**What was verified, and how.**
+
+| Claim                                                             | Evidence                                                                                                                                  |
+| ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Cash and simulated card payments work end to end                  | `test/payments.test.ts` (12 cases) + `scripts/acceptance/live-pos.mjs` **106/106** over real HTTP                                         |
+| Refunds are append-only and cannot exceed the capture             | `refunded_amount <= amount` check + service guard; live refund moves the bill to `partially_refunded` and writes a ledger row             |
+| Webhooks are signature-checked and replay-safe                    | HMAC over the raw body; unsigned callback rejected; the same `provider_event_id` twice produces one capture; unsigned probe cannot eat it |
+| Idempotency                                                       | Same idempotency key twice → same payment; second call does not double-capture (asserted in the test suite)                               |
+| No card data is stored                                            | No PAN/CVV/expiry column exists; a test posts `cardNumber`/`cvv` and asserts neither is persisted nor echoed                              |
+| A shift cannot close twice, and variance is recorded not adjusted | `pos_shifts (branch_id) where status='open'` unique; close writes counted cash and variance; a second close is a 409                      |
+| Reconciliation reports divergence without repairing               | `GET /pos/branch/:id/reconciliation` compares cache against ledger, returns per-payment detail and `ok`                                   |
+| Tenant isolation still holds                                      | Every payments route goes through `withTenant`; cross-tenant bill/payment/receipt reads are 404s in the test suite                        |
+| Screens compile and render                                        | `pnpm build` lists all eight `/app/pos/*` routes; `tsc --noEmit` clean                                                                    |
+
+**Verification gates (all green at close):** `pnpm format:check`, `pnpm lint`, `pnpm typecheck`,
+`pnpm test` — contracts 4, database 8 (2 files), ui 4, api **111** (14 files) — `pnpm build` (48 management
+routes, 11 guest routes), OpenAPI regenerated at **128 paths**. Live harnesses: `live-pos.mjs` **106/106**,
+`live-m3.mjs` 53/53, `live-m2c.mjs` 56/56.
+
+**Defects found and fixed during this milestone.**
+
+1. **Append-only violation in the service.** The capture path updated an existing `payment_transactions`
+   row instead of appending the status change, which the database refused (correctly). The fix appends;
+   the revoke stays.
+2. **A trigger on a table with no `updated_at`.** `pos_shifts` has no `updated_at` column, so the
+   `set_updated_at` trigger made every shift write fail. The trigger was removed, not the column invented.
+3. **A missing grant on the webhook table.** `payment_webhook_events` was created after the `GRANT … ON ALL
+TABLES` statement, so the application role could not insert callbacks. The grant is now explicit.
+4. **A webhook dedupe that trusted unverified deliveries.** Any recorded event id counted as "already
+   received", so an unsigned probe could swallow the genuine signed callback. Duplicates are now keyed on
+   verified deliveries only.
+5. **Two database fixtures that had drifted.** `migrations.test.ts` still expected 8 migrations and
+   `seeds.test.ts` still expected 42 permissions / the old role-grant map. Both were corrected to the data
+   (9 migrations; 51 permissions; owner 51, administrator 48, manager 40, staff 21).
+
+**What is not verified, and is not claimed.**
+
+- **No live payment provider.** `PAYMENT_PROVIDER=stripe` is refused at startup; everything here runs on
+  the `simulated` adapter (plus cash, which needs no provider). No card has been charged, and no call has
+  been made to a processor. `verifiedAgainstProvider` is `false` everywhere, by construction.
+- **No browser end-to-end test.** There is no browser in this environment, so the eight screens are
+  verified by compilation, by a route smoke test (each path returns 200 with the dev server compiling it)
+  and by 16 assertions in `live-pos.mjs` that check the exact fields each screen reads — `bills[].balanceDue`,
+  `summary.paymentMix[].refunded`, `data[].billNumber`, `snapshot.lines`, and so on. What that does _not_
+  prove is that the rendered screen looks right or that a click reaches the right handler; no human or
+  Playwright has clicked through them. Playwright remains T-29.
+- **No printer, cash-drawer hardware or PDF renderer.** Receipts are print-ready HTML with a frozen
+  snapshot, not a PDF file.
+- **No employee records.** Shift attribution is the signed-in user (WS-18).

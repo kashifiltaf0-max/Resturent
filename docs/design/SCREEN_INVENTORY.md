@@ -55,14 +55,23 @@ loop's screens are in §"Prompt-3 customer ordering screens — built (M2b)".
 
 ## Cashier / POS
 
-| ID         | Screen          | Route                    | Purpose                                           | M   | Stitch |
-| ---------- | --------------- | ------------------------ | ------------------------------------------------- | --- | ------ |
-| SCR-CSH-01 | POS order entry | `/pos`                   | Walk-in and table orders, fast keypad-first entry | M3  | 2      |
-| SCR-CSH-02 | Open bills      | `/pos/bills`             | Outstanding bills, partial payments, merge/split  | M3  | 3      |
-| SCR-CSH-03 | Payment capture | `/pos/pay/[billId]`      | Cash, card, online, mixed; change calculation     | M3  | 3      |
-| SCR-CSH-04 | Refunds & voids | `/pos/refunds`           | Permission-gated, requires reason, auditable      | M3  | 3      |
-| SCR-CSH-05 | Shift summary   | `/pos/shift`             | Cash drawer, totals by method, X/Z report         | M3  | —      |
-| SCR-CSH-06 | Receipt preview | `/pos/receipt/[orderId]` | Print/email receipt, tax breakdown                | M3  | —      |
+| ID         | Screen            | Route                                  | Purpose                                                                          | M     | Stitch |
+| ---------- | ----------------- | -------------------------------------- | -------------------------------------------------------------------------------- | ----- | ------ |
+| SCR-CSH-01 | POS dashboard     | `/app/pos`                             | Shift open/close float, today's takings, open bills, bill-a-table                | M3 ✅ | 0      |
+| SCR-CSH-02 | Billing interface | `/app/pos/bills/[billId]`              | Frozen lines, add line, discount, split, void, payments so far                   | M3 ✅ | 2      |
+| SCR-CSH-03 | Payment method    | `/app/pos/bills/[billId]/payment`      | Cash with change, or card on the simulated terminal; amount and tip              | M3 ✅ | 3      |
+| SCR-CSH-07 | Payment status    | `/app/pos/payments/[paymentId]`        | Pending/authorised/captured, capture, cancel, link to refund                     | M3 ✅ | 1      |
+| SCR-CSH-04 | Refunds & voids   | `/app/pos/payments/[paymentId]/refund` | Permission-gated, reason required, remaining amount shown, appends to the ledger | M3 ✅ | 3      |
+| SCR-CSH-06 | Receipt           | `/app/pos/receipts/[receiptId]`        | Reprint from the frozen snapshot; tax breakdown and method                       | M3 ✅ | —      |
+| SCR-CSH-08 | Sales ledger      | `/app/pos/transactions`                | Every capture, refund and authorisation, filterable by method and date           | M3 ✅ | 2      |
+| SCR-CSH-05 | Daily closing     | `/app/pos/closing`                     | Takings, refunds, payment mix, drawer count with variance, reconciliation        | M3 ✅ | —      |
+
+**POS screens as built.** Eight screens, hand-built on the `@restaurant-os/ui` tokens rather than
+imported from Stitch (the Stitch MCP could not be driven here — see `STITCH_MCP.md`). The "Stitch" column
+records the idea the layout came from, not an import. Two target rows moved: "POS order entry" — a
+keypad-first walk-in till — is not built, because a counter sale is entered from the guest menu screen and
+billed from the dashboard, and there is no offline queue; and voids live on the bill screen rather than a
+separate refunds page, because a void and a refund are decisions about one bill.
 
 ## Kitchen
 

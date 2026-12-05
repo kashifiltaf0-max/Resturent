@@ -266,7 +266,7 @@ const order = async (tableToken, lines) =>
 const tableToken = (name) =>
   new URL(tables.find((entry) => entry.name === name).url).pathname.split('/').pop();
 
-await order(tableToken('Table 1'), [
+const starter = await order(tableToken('Table 1'), [
   { productId: kebab.id, variantId: null, modifierIds: [], quantity: 1 },
   { productId: lassi.id, variantId: null, modifierIds: [], quantity: 2 },
 ]);
@@ -307,6 +307,68 @@ await api(`/orders/${atThePass.id}/priority`, {
   body: { priority: 1, reason: 'Guest is in a hurry' },
 });
 
+/* -------------------------------------------------------------------------------------------------
+ * The till. A demo that can only show food arriving misses half the product: the shift, the bill, the
+ * cash payment with change, the card payment on the simulated adapter, the receipt and the ledger.
+ * ----------------------------------------------------------------------------------------------- */
+const shift = await api(`/pos/branch/${branch.id}/shifts`, {
+  method: 'POST',
+  token,
+  body: { openingFloat: '150.0000', note: 'Dinner service' },
+});
+void shift;
+
+// Table 1 has two orders (a starter already served, a biryani at the pass). Bill the table, take part
+// of it in cash with change, and leave the rest outstanding so the till has something to collect.
+const tableSession = await api(`/operations/branch/${branch.id}/tables`, { token });
+const liveTable = tableSession.data.find((entry) => entry.name === 'Table 1');
+
+if (starter?.id) {
+  const billResponse = await api(`/bills?branchId=${branch.id}`, {
+    method: 'POST',
+    token,
+    body: {
+      diningSessionId: liveTable?.sessionId ?? null,
+      orderIds: [starter.id, atThePass.id],
+      notes: 'Demo bill for the till screens',
+    },
+  });
+  let demoBill = billResponse;
+
+  const half = (Number(demoBill.grandTotal) / 2).toFixed(4);
+  const cash = await api(`/bills/${demoBill.id}/payments/cash`, {
+    method: 'POST',
+    token,
+    body: { amount: half, tenderedAmount: (Number(half) + 10).toFixed(4), note: 'Part payment' },
+  });
+  demoBill = cash.bill;
+
+  // A fully settled counter sale, so the ledger, the receipts and the closing report are not empty.
+  const counterOrder = await order(tableToken('Table 2'), [
+    { productId: kebab.id, variantId: null, modifierIds: [], quantity: 2 },
+  ]);
+  await api(`/orders/${counterOrder.id}/accept`, { method: 'POST', token, body: {} });
+  const counterBill = await api(`/bills?branchId=${branch.id}`, {
+    method: 'POST',
+    token,
+    body: { orderIds: [counterOrder.id] },
+  });
+  const started = await api(`/bills/${counterBill.id}/payments`, {
+    method: 'POST',
+    token,
+    body: {
+      amount: counterBill.grandTotal,
+      methodCode: 'card_terminal',
+      idempotencyKey: `demo-${Date.now()}`,
+    },
+  });
+  const pending = started;
+  await api(`/payments/${pending.payment.id}/confirm`, {
+    method: 'POST',
+    token,
+    body: { outcome: 'succeeded' },
+  });
+}
 console.log('\nDemo tenant ready.\n');
 console.log(`Management:  ${ADMIN}/sign-in`);
 console.log(`  email     ${email}`);
@@ -314,5 +376,8 @@ console.log(`  password  ${PASSWORD}`);
 console.log(`  orders    ${ADMIN}/app/orders`);
 console.log(`  operations ${ADMIN}/app/operations`);
 console.log(`  kitchen   ${ADMIN}/app/kitchen`);
+console.log(`  till      ${ADMIN}/app/pos`);
+console.log(`  ledger    ${ADMIN}/app/pos/transactions`);
+console.log(`  closing   ${ADMIN}/app/pos/closing`);
 for (const table of tables) console.log(`Guest ${table.name}: ${table.url}`);
 console.log('');

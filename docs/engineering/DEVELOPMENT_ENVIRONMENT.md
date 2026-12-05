@@ -39,26 +39,39 @@ message naming the variable — never a silent `undefined` at request time.
 
 ### API (`apps/api/.env`)
 
-| Variable                        | Default                       | Purpose                                                                                                |
-| ------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `NODE_ENV`                      | `development`                 | `development` \| `test` \| `production`                                                                |
-| `SERVICE_NAME`                  | `serve-mind-api`              | Reported by `/health` and every log line                                                               |
-| `SERVICE_VERSION`               | `0.1.0`                       | Reported by `/health`; set from the build in CI                                                        |
-| `HOST`                          | `0.0.0.0`                     | Bind address (must stay `0.0.0.0` in containers)                                                       |
-| `PORT`                          | `4000`                        | Bind port                                                                                              |
-| `LOG_LEVEL`                     | `info`                        | `fatal`…`trace`, `silent` in tests                                                                     |
-| `LOG_PRETTY`                    | `false` (true in development) | Human-readable logs; always JSON in production                                                         |
-| `DOCS_ENABLED`                  | `true`                        | Swagger UI and `/docs/json`                                                                            |
-| `CORS_ORIGINS`                  | _(empty)_                     | Comma-separated allowlist. Empty in production = same-origin only                                      |
-| `DATABASE_DRIVER`               | auto                          | `postgres` or `pglite`. Inferred from `DATABASE_URL` when unset                                        |
-| `DATABASE_URL`                  | _(unset)_                     | PostgreSQL connection string. **Required in production**                                               |
-| `PGLITE_DATA_DIR`               | `<repo>/.data/pglite`         | Embedded database location; `:memory:` in tests                                                        |
-| `DATABASE_POOL_MAX`             | `10`                          | Connection pool ceiling                                                                                |
-| `DATABASE_SSL`                  | `false`                       | Force TLS to PostgreSQL                                                                                |
-| `AUTH_JWT_SECRET`               | dev-only value                | Access-token signing key. **At least 32 chars**; production refuses to boot on the development default |
-| `AUTH_ACCESS_TOKEN_TTL_SECONDS` | `900`                         | Access-token lifetime; the refresh cookie is what keeps a session alive                                |
-| `AUTH_REFRESH_TOKEN_TTL_DAYS`   | `30`                          | Refresh-token and session lifetime                                                                     |
-| `APP_PUBLIC_URL`                | `http://localhost:3001`       | Public origin of the management app, used to build invitation links                                    |
+| Variable                        | Default                       | Purpose                                                                                                     |
+| ------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                      | `development`                 | `development` \| `test` \| `production`                                                                     |
+| `SERVICE_NAME`                  | `serve-mind-api`              | Reported by `/health` and every log line                                                                    |
+| `SERVICE_VERSION`               | `0.1.0`                       | Reported by `/health`; set from the build in CI                                                             |
+| `HOST`                          | `0.0.0.0`                     | Bind address (must stay `0.0.0.0` in containers)                                                            |
+| `PORT`                          | `4000`                        | Bind port                                                                                                   |
+| `LOG_LEVEL`                     | `info`                        | `fatal`…`trace`, `silent` in tests                                                                          |
+| `LOG_PRETTY`                    | `false` (true in development) | Human-readable logs; always JSON in production                                                              |
+| `DOCS_ENABLED`                  | `true`                        | Swagger UI and `/docs/json`                                                                                 |
+| `CORS_ORIGINS`                  | _(empty)_                     | Comma-separated allowlist. Empty in production = same-origin only                                           |
+| `DATABASE_DRIVER`               | auto                          | `postgres` or `pglite`. Inferred from `DATABASE_URL` when unset                                             |
+| `DATABASE_URL`                  | _(unset)_                     | PostgreSQL connection string. **Required in production**                                                    |
+| `PGLITE_DATA_DIR`               | `<repo>/.data/pglite`         | Embedded database location; `:memory:` in tests                                                             |
+| `DATABASE_POOL_MAX`             | `10`                          | Connection pool ceiling                                                                                     |
+| `DATABASE_SSL`                  | `false`                       | Force TLS to PostgreSQL                                                                                     |
+| `AUTH_JWT_SECRET`               | dev-only value                | Access-token signing key. **At least 32 chars**; production refuses to boot on the development default      |
+| `AUTH_ACCESS_TOKEN_TTL_SECONDS` | `900`                         | Access-token lifetime; the refresh cookie is what keeps a session alive                                     |
+| `AUTH_REFRESH_TOKEN_TTL_DAYS`   | `30`                          | Refresh-token and session lifetime                                                                          |
+| `APP_PUBLIC_URL`                | `http://localhost:3001`       | Public origin of the management app, used to build invitation links                                         |
+| `PAYMENT_PROVIDER`              | `simulated`                   | `cash` \| `manual` \| `simulated`. Any other name (e.g. `stripe`) is **refused at startup**, not downgraded |
+| `PAYMENT_WEBHOOK_SECRET`        | dev-only value                | HMAC-SHA256 key for provider callbacks. Unset = nothing verifies, so no callback is applied                 |
+
+#### Payments in this environment
+
+There is **no live payment provider**. `simulated` is an offline adapter: it validates, records a
+`provider_reference` and captures without opening a socket, and every payment it produces is stamped
+`is_simulated` and reported as `mode: 'simulated'`, `verifiedAgainstProvider: false`. Cash needs no
+provider at all. Naming a provider the build has no adapter for is a startup error rather than a silent
+fallback — a POS that says "live" while simulating money is the worst failure this module could have.
+Webhooks can still be exercised locally: sign the raw body with `PAYMENT_WEBHOOK_SECRET` using
+HMAC-SHA256 and post it to `/api/v1/payments/webhooks/simulated/<organizationId>`; an unsigned or mis-signed body is
+rejected and logged.
 
 ### Web apps (`apps/*-web/.env`)
 
