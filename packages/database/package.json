@@ -1,0 +1,31 @@
+{
+  "name": "@restaurant-os/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "generate": "drizzle-kit generate",
+    "migrate": "tsx src/cli.ts migrate",
+    "reset": "tsx src/cli.ts reset",
+    "seed": "tsx src/cli.ts seed",
+    "studio": "drizzle-kit studio",
+    "status": "tsx src/cli.ts status"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "drizzle-orm": "0.45.4",
+    "postgres": "4.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "drizzle-kit": "0.31.11",
+    "tsx": "4.23.15",
+    "vitest": "3.2.7"
+  }
+}

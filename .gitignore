@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+dist/
+.next/
+out/
+build/
+*.tsbuildinfo
+
+# local databases & runtime data
+.data/
+*.sqlite
+
+# env
+.env
+.env.*
+!.env.example
+
+# logs & caches
+*.log
+npm-debug.log*
+coverage/
+.vercel/
+.turbo/
+.eslintcache
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Stitch design references (screenshots/HTML are large; the rebuilt code is what is committed)
+design/stitch/

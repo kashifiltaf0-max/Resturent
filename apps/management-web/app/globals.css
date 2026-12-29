@@ -1,0 +1,20 @@
+@import 'tailwindcss';
+@import '@restaurant-os/design-tokens/tokens.css';
+
+/* Workspace packages live in node_modules via pnpm links, which Tailwind skips; scan explicitly. */
+@source '../../../packages/ui/src';
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-surface-base text-content-primary antialiased;
+    font-family: var(--font-sans);
+  }
+
+  ::selection {
+    @apply bg-ember-200 text-ember-950;
+  }
+}
