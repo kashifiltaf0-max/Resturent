@@ -34,7 +34,11 @@ interface Pos {
 const headers = (token: string) => ({ authorization: `Bearer ${token}` });
 
 async function buildPos(label = 'Pos Till'): Promise<Pos> {
-  const { app, close } = await buildTestApp();
+  // The webhook secret is configuration, not test data: pass it through the same validated path a
+  // deployment uses, so tests never depend on (or mutate) `process.env`.
+  const { app, close } = await buildTestApp({
+    configOverrides: { PAYMENT_WEBHOOK_SECRET: 'test-webhook-secret' },
+  });
   const tenant = await seedTenant(app, label);
   const auth = headers(tenant.owner.accessToken);
 
@@ -145,9 +149,6 @@ describe('payments, bills and the ledger', () => {
   let pos: Pos;
 
   beforeAll(async () => {
-    // A webhook secret is configuration, not test data: set it so the signed path is exercised for
-    // real rather than skipped when the environment happens to lack it.
-    process.env.PAYMENT_WEBHOOK_SECRET = 'test-webhook-secret';
     pos = await buildPos();
   });
 
@@ -571,6 +572,53 @@ describe('payments, bills and the ledger', () => {
     );
   });
 
+  it('stamps every simulated payment row in the database, and never a cash one', async () => {
+    const placed = await order(1);
+    const bill = (
+      await pos.app.inject({
+        method: 'POST',
+        url: `/api/v1/bills?branchId=${pos.branchId}`,
+        headers: headers(pos.owner.accessToken),
+        payload: { orderIds: [placed.json().id] },
+      })
+    ).json();
+
+    const cash = await pos.app.inject({
+      method: 'POST',
+      url: `/api/v1/bills/${bill.id}/payments/cash`,
+      headers: headers(pos.staff.accessToken),
+      payload: { amount: '1.0000' },
+    });
+    expect(cash.statusCode).toBe(200);
+
+    const remaining = cash.json().bill.balanceDue;
+    const card = await pos.app.inject({
+      method: 'POST',
+      url: `/api/v1/bills/${bill.id}/payments`,
+      headers: headers(pos.staff.accessToken),
+      payload: {
+        amount: remaining,
+        methodCode: 'card_terminal',
+        idempotencyKey: `is-sim-${globalThis.crypto.randomUUID()}`,
+      },
+    });
+    expect(card.statusCode).toBe(201);
+    expect(card.json().payment.isSimulated).toBe(true);
+
+    const { sql } = await import('drizzle-orm');
+    const rows = await pos.app.database!.db.execute(
+      sql`select id, provider, is_simulated from app.payments where bill_id = ${bill.id}`,
+    );
+    const data = (Array.isArray(rows) ? rows : (rows as { rows: unknown[] }).rows) as Array<{
+      provider: string | null;
+      is_simulated: boolean;
+    }>;
+    const cashRow = data.find((row) => row.provider === null);
+    const cardRow = data.find((row) => row.provider === 'simulated');
+    expect(cashRow?.is_simulated).toBe(false);
+    expect(cardRow?.is_simulated).toBe(true);
+  });
+
   it('keeps a member without the permission out of the till and the books', async () => {
     const dashboardAsStaff = await pos.app.inject({
       method: 'GET',
@@ -594,5 +642,48 @@ describe('payments, bills and the ledger', () => {
       payload: { reason: 'Trying it on' },
     });
     expect(voidAsStaff.statusCode).toBe(403);
+  });
+});
+
+describe('payment provider configuration', () => {
+  it('reports no card adapter when PAYMENT_PROVIDER is a manual setting, and refuses card payments', async () => {
+    // `none`, `cash` and `manual` all mean "manual methods only". The validated config — not a
+    // process-wide variable — must decide what the API reports and what it lets a cashier start.
+    const { app, close } = await buildTestApp({
+      configOverrides: { PAYMENT_PROVIDER: 'manual' },
+    });
+    try {
+      const tenant = await seedTenant(app, 'Manual Till');
+      const auth = headers(tenant.owner.accessToken);
+
+      const providers = await app.inject({
+        method: 'GET',
+        url: '/api/v1/payments/providers',
+        headers: auth,
+      });
+      expect(providers.statusCode).toBe(200);
+      expect(providers.json()).toMatchObject({
+        mode: 'none',
+        activeProvider: null,
+        verifiedAgainstProvider: false,
+      });
+      expect(providers.json().message).toMatch(/manual/i);
+
+      const methods = await app.inject({
+        method: 'GET',
+        url: `/api/v1/payments/methods?branchId=${tenant.branchA}`,
+        headers: auth,
+      });
+      expect(methods.statusCode).toBe(200);
+      const card = methods
+        .json()
+        .data.find((method: { code: string }) => method.code === 'card_terminal');
+      expect(card).toMatchObject({ isAvailable: false });
+      expect(card.unavailableReason).toMatch(/unavailable/i);
+      const cash = methods.json().data.find((method: { code: string }) => method.code === 'cash');
+      expect(cash).toMatchObject({ isAvailable: true });
+    } finally {
+      await close();
+    }
   });
 });

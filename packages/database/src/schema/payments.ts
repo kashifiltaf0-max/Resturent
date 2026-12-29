@@ -195,6 +195,14 @@ export const payments = appSchema.table(
     currency: text('currency').notNull().default('USD'),
     /** Adapter that handled it (`cash`, `card_terminal`, `card_online`); null while unassigned. */
     provider: text('provider'),
+    /**
+     * True when the row was produced by a simulated adapter and no money moved.
+     *
+     * Stored, not derived: the flag is the evidence that a demo can never be mistaken for a
+     * transaction, and evidence that can be recomputed from a mutable column is not evidence
+     * (see ADR-0010). The API also reports it as `isSimulated` on every payment.
+     */
+    isSimulated: boolean('is_simulated').notNull().default(false),
     providerReference: text('provider_reference'),
     /** Non-sensitive display data a provider is allowed to return: brand and last four digits. */
     cardBrand: text('card_brand'),

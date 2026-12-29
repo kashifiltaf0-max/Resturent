@@ -15,13 +15,13 @@
 
 Before writing this placeholder the following were searched, on 2026-12-29:
 
-| Location searched | Method | Result |
-| --- | --- | --- |
-| This workspace (`/home/user/Resturent`) | `find` for `*thesis*`, `*specification*`; `ls -la` | Only `README.md` — no thesis, no spec. |
-| Git history, all branches (`main`, `arena/8c28ad4c-resturent`) | `git log --all -- '*THESIS*' '*SPECIFICATION*'`; `git ls-tree -r` on both branches | Never existed under these names on any branch. |
-| Connected Google Drive (owner's My Drive) | `list_files` (17 files), `search_files` for `thesis`, `Thesis`, `Specification`, `specification`, `Master Technical`, `ServeMind`, `servemind` | No Product Thesis and no Master Technical Specification. Closest files: ` ServeMind Pd` (the PRD), `ROLE: Principal Software Architect`, `Data base scheme`, `Devolapment MasterPlane`, three `ServeMind_Dashboard*.html` mockups and `ServeMind_Logo.png`. |
-| Connected GitHub account (`kashifiltaf0-max`) | `gh repo list` | Two repos: `Resturent` (this one) and `Argus` (unrelated). No thesis repository/document. |
-| Connected Supabase project | `list_projects` | Only `Google ai studio QRAUM` (paused). No docs. |
+| Location searched                                              | Method                                                                                                                                         | Result                                                                                                                                                                                                                                                      |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| This workspace (`/home/user/Resturent`)                        | `find` for `*thesis*`, `*specification*`; `ls -la`                                                                                             | Only `README.md` — no thesis, no spec.                                                                                                                                                                                                                      |
+| Git history, all branches (`main`, `arena/8c28ad4c-resturent`) | `git log --all -- '*THESIS*' '*SPECIFICATION*'`; `git ls-tree -r` on both branches                                                             | Never existed under these names on any branch.                                                                                                                                                                                                              |
+| Connected Google Drive (owner's My Drive)                      | `list_files` (17 files), `search_files` for `thesis`, `Thesis`, `Specification`, `specification`, `Master Technical`, `ServeMind`, `servemind` | No Product Thesis and no Master Technical Specification. Closest files: ` ServeMind Pd` (the PRD), `ROLE: Principal Software Architect`, `Data base scheme`, `Devolapment MasterPlane`, three `ServeMind_Dashboard*.html` mockups and `ServeMind_Logo.png`. |
+| Connected GitHub account (`kashifiltaf0-max`)                  | `gh repo list`                                                                                                                                 | Two repos: `Resturent` (this one) and `Argus` (unrelated). No thesis repository/document.                                                                                                                                                                   |
+| Connected Supabase project                                     | `list_projects`                                                                                                                                | Only `Google ai studio QRAUM` (paused). No docs.                                                                                                                                                                                                            |
 
 **Conclusion:** the two documents the brief calls the source of truth have not yet been provided to
 this workspace. Per Rule 14 of the brief, this ambiguity is recorded (D-001) and the reversible
@@ -33,7 +33,7 @@ the Product Thesis.** No section numbers may be cited from it.
 `AGENT_BRIEF.md` says it is the **product** source of truth and is referred to by section number. When
 the real document is supplied, it will replace the contents of this file verbatim, with a one-line
 provenance header ("source: …, retrieved: …, sha256: …"). Based on the sibling branch's reading of the
-project, a document playing the *product thesis* role needs at least:
+project, a document playing the _product thesis_ role needs at least:
 
 1. The problem and the ServeMind bet — why a restaurant operating system + intelligence layer wins
    over disconnected QR-ordering / POS / spreadsheet stacks.

@@ -61,4 +61,37 @@ describe('environment configuration', () => {
     expect(config.isProduction).toBe(true);
     expect(config.auth.accessTokenTtlSeconds).toBe(900);
   });
+
+  it('defaults the payment provider to the simulated adapter with no webhook secret', () => {
+    const config = loadConfig({ NODE_ENV: 'test' });
+    expect(config.payments).toEqual({ provider: 'simulated', webhookSecret: undefined });
+  });
+
+  it('accepts the documented payment provider settings, trimming and lower-casing them', () => {
+    for (const setting of ['none', 'cash', 'manual', 'simulated'] as const) {
+      expect(
+        loadConfig({ NODE_ENV: 'test', PAYMENT_PROVIDER: ` ${setting.toUpperCase()} ` }).payments
+          .provider,
+      ).toBe(setting);
+    }
+    // An empty string is "unset", not an invalid name.
+    expect(loadConfig({ NODE_ENV: 'test', PAYMENT_PROVIDER: '' }).payments.provider).toBe(
+      'simulated',
+    );
+  });
+
+  it('refuses to boot on a payment provider this build has no adapter for', () => {
+    // A POS that says "live" while simulating money is the worst failure this module could have.
+    expect(() => loadConfig({ NODE_ENV: 'test', PAYMENT_PROVIDER: 'stripe' })).toThrowError(
+      /PAYMENT_PROVIDER[\s\S]*stripe[\s\S]*no adapter/i,
+    );
+  });
+
+  it('carries the webhook secret from the environment into the validated config', () => {
+    const config = loadConfig({ NODE_ENV: 'test', PAYMENT_WEBHOOK_SECRET: '  s3cret  ' });
+    expect(config.payments.webhookSecret).toBe('s3cret');
+    expect(
+      loadConfig({ NODE_ENV: 'test', PAYMENT_WEBHOOK_SECRET: '   ' }).payments.webhookSecret,
+    ).toBeUndefined();
+  });
 });

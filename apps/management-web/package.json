@@ -7,10 +7,10 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0 --port 3001",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "dependencies": {
-    "@restaurant-os/contracts": "workspace:^",
+    "@restaurant-os/contracts": "workspace:*",
     "@restaurant-os/design-tokens": "workspace:*",
     "@restaurant-os/ui": "workspace:*",
     "next": "16.4.6",

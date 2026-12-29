@@ -55,6 +55,7 @@ import {
 import { and, asc, desc, eq, gte, inArray, lt, lte, ne, sql } from 'drizzle-orm';
 
 import { AppError } from '../../platform/errors/app-error';
+import type { PaymentsConfig } from '../../platform/config/env';
 import { applyRate, formatMoney, parseMoney, parseRate, type Scaled } from '../../platform/money';
 import { isManualMethod, providerByName, providerForMethod, providerStatus } from './provider';
 
@@ -111,21 +112,24 @@ export async function ensurePaymentMethods(
     .onConflictDoNothing();
 }
 
-function methodView(row: {
-  id: string;
-  code: string;
-  label: string;
-  provider: string | null;
-  isEnabled: boolean;
-  sortOrder: number;
-}): PaymentMethod {
+function methodView(
+  row: {
+    id: string;
+    code: string;
+    label: string;
+    provider: string | null;
+    isEnabled: boolean;
+    sortOrder: number;
+  },
+  config: PaymentsConfig,
+): PaymentMethod {
   const manual = isManualMethod(row.code);
-  const adapter = manual ? null : providerForMethod(row.code);
+  const adapter = manual ? null : providerForMethod(row.code, config);
   const available = row.isEnabled && (manual || adapter !== null);
   const reason = !row.isEnabled
     ? 'This payment method is switched off for this branch.'
     : !available
-      ? providerStatus().message
+      ? providerStatus(config).message
       : null;
 
   return {
@@ -144,6 +148,7 @@ export async function listPaymentMethods(
   handle: DatabaseHandle,
   organizationId: string,
   branchId: string,
+  config: PaymentsConfig,
 ): Promise<PaymentMethod[]> {
   return withTenant(handle, organizationId, async (db) => {
     await ensurePaymentMethods(db, organizationId, branchId);
@@ -152,7 +157,7 @@ export async function listPaymentMethods(
       .from(paymentMethods)
       .where(eq(paymentMethods.branchId, branchId))
       .orderBy(asc(paymentMethods.sortOrder), asc(paymentMethods.label));
-    return rows.map(methodView);
+    return rows.map((row) => methodView(row, config));
   });
 }
 
@@ -256,7 +261,8 @@ function paymentView(
     cardLast4: payment.cardLast4,
     failureCode: payment.failureCode,
     failureReason: payment.failureReason,
-    isSimulated: payment.provider === 'simulated',
+    // Stored on the row (migration 0009), not re-derived: the flag is evidence that no money moved.
+    isSimulated: payment.isSimulated,
     receiptId: receipt?.id ?? null,
     receiptNumber: receipt?.number ?? null,
     createdByUserId: payment.createdByUserId,
@@ -897,7 +903,7 @@ async function issueReceipt(
         amount: money(payment.amount),
         tip: money(payment.tipAmount),
         total: formatMoney(total),
-        isSimulated: payment.provider === 'simulated',
+        isSimulated: payment.isSimulated,
       },
       issuedAt: new Date().toISOString(),
     },
@@ -918,6 +924,7 @@ async function resolveMethod(
   db: Database,
   branchId: string,
   input: { methodId?: string; methodCode?: string },
+  config: PaymentsConfig,
 ) {
   const rows = await db
     .select()
@@ -932,7 +939,7 @@ async function resolveMethod(
   if (!row || row.branchId !== branchId) {
     throw AppError.notFound('That payment method is not configured for this branch.');
   }
-  const view = methodView(row);
+  const view = methodView(row, config);
   if (!view.isAvailable) {
     throw AppError.conflict(view.unavailableReason ?? 'That payment method is not available.');
   }
@@ -976,14 +983,20 @@ export async function recordManualPayment(
     tipAmount?: string;
     note?: string;
   },
+  config: PaymentsConfig,
 ): Promise<PaymentAction> {
   return withTenant(handle, organizationId, async (db) => {
     const bill = await loadBillRow(db, billId);
     assertPayable(bill);
-    const { row: method } = await resolveMethod(db, bill.branchId, {
-      methodId: input.methodId,
-      methodCode: input.methodCode ?? 'cash',
-    });
+    const { row: method } = await resolveMethod(
+      db,
+      bill.branchId,
+      {
+        methodId: input.methodId,
+        methodCode: input.methodCode ?? 'cash',
+      },
+      config,
+    );
     if (!isManualMethod(method.code)) {
       throw AppError.validation(
         `${method.label} needs a provider. Use the card payment endpoint for it.`,
@@ -1025,6 +1038,7 @@ export async function recordManualPayment(
         tipAmount: formatMoney(tip),
         currency: bill.currency,
         provider: null,
+        isSimulated: false,
         providerReference: null,
         createdByUserId: actorId,
         capturedAt: now,
@@ -1075,6 +1089,7 @@ export async function startCardPayment(
     tipAmount?: string;
     idempotencyKey?: string;
   },
+  config: PaymentsConfig,
 ): Promise<PaymentAction> {
   return withTenant(handle, organizationId, async (db) => {
     const bill = await loadBillRow(db, billId);
@@ -1102,14 +1117,19 @@ export async function startCardPayment(
       }
     }
 
-    const { row: method } = await resolveMethod(db, bill.branchId, {
-      methodId: input.methodId,
-      methodCode: input.methodCode,
-    });
-    const adapter = providerForMethod(method.code);
+    const { row: method } = await resolveMethod(
+      db,
+      bill.branchId,
+      {
+        methodId: input.methodId,
+        methodCode: input.methodCode,
+      },
+      config,
+    );
+    const adapter = providerForMethod(method.code, config);
     if (!adapter) {
       throw AppError.conflict(
-        `No payment provider is available for ${method.label}. ${providerStatus().message}`,
+        `No payment provider is available for ${method.label}. ${providerStatus(config).message}`,
       );
     }
 
@@ -1135,6 +1155,9 @@ export async function startCardPayment(
         tipAmount: formatMoney(tip),
         currency: bill.currency,
         provider: adapter.name,
+        // A simulated adapter stamps every row it produces so a demo can never be mistaken for a
+        // real transaction (ADR-0010).
+        isSimulated: adapter.mode === 'simulated',
         idempotencyKey: input.idempotencyKey ?? null,
         createdByUserId: actorId,
       })
@@ -1204,6 +1227,7 @@ export async function confirmPayment(
   paymentId: string,
   actorId: string,
   input: { providerReference?: string; outcome?: 'succeeded' | 'failed'; failureReason?: string },
+  config: PaymentsConfig,
 ): Promise<PaymentAction> {
   return withTenant(handle, organizationId, async (db) => {
     const [payment] = await db.select().from(payments).where(eq(payments.id, paymentId)).limit(1);
@@ -1224,7 +1248,7 @@ export async function confirmPayment(
       throw AppError.conflict(`This payment is ${payment.status} and cannot be confirmed.`);
     }
 
-    const adapter = providerByName(payment.provider);
+    const adapter = providerByName(payment.provider, config);
     if (!adapter || adapter.mode !== 'simulated') {
       throw AppError.conflict(
         'A live payment is confirmed by the provider callback, never by the client. ' +
@@ -1357,6 +1381,7 @@ export async function refundPayment(
   paymentId: string,
   actorId: string,
   input: { amount?: string; reason: string },
+  config: PaymentsConfig,
 ): Promise<PaymentAction> {
   return withTenant(handle, organizationId, async (db) => {
     const [payment] = await db.select().from(payments).where(eq(payments.id, paymentId)).limit(1);
@@ -1374,7 +1399,7 @@ export async function refundPayment(
       throw AppError.validation(`At most ${formatMoney(held)} is left to refund on this payment.`);
     }
 
-    const adapter = providerByName(payment.provider);
+    const adapter = providerByName(payment.provider, config);
     if (adapter) {
       const outcome = await adapter.refund({
         amount: formatMoney(amount),
@@ -1972,6 +1997,7 @@ export async function posDashboard(
   handle: DatabaseHandle,
   organizationId: string,
   branchId: string,
+  config: PaymentsConfig,
 ): Promise<PosDashboardResult> {
   return withTenant(handle, organizationId, async (db) => {
     await ensurePaymentMethods(db, organizationId, branchId);
@@ -2036,7 +2062,7 @@ export async function posDashboard(
       businessDate: businessDateOf(now),
       currency: 'USD',
       shift: shiftRow ? await shiftView(db, shiftRow) : null,
-      provider: providerStatus(),
+      provider: providerStatus(config),
       summary: {
         openBills: openBills.length,
         openTables: openTables.length,
@@ -2055,6 +2081,7 @@ export async function reconcile(
   handle: DatabaseHandle,
   organizationId: string,
   branchId: string,
+  config: PaymentsConfig,
 ): Promise<ReconciliationReport> {
   return withTenant(handle, organizationId, async (db) => {
     const rows = await db
@@ -2124,7 +2151,7 @@ export async function reconcile(
       }
     }
 
-    const status = providerStatus();
+    const status = providerStatus(config);
     return {
       generatedAt: new Date().toISOString(),
       branchId,
@@ -2179,8 +2206,9 @@ export async function handleWebhook(
   providerName: string,
   rawBody: string,
   headers: Record<string, string | string[] | undefined>,
+  config: PaymentsConfig,
 ): Promise<WebhookResult> {
-  const adapter = providerByName(providerName);
+  const adapter = providerByName(providerName, config);
   if (!adapter) {
     throw AppError.notFound('No payment provider with that name is configured.');
   }

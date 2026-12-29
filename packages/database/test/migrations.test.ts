@@ -67,8 +67,24 @@ describe('database foundation', () => {
     );
     // 0000 foundation, 0001 platform tables, 0002 auth lookups, 0003 catalogue/menu/floor,
     // 0004 public menu lookups, 0005 restaurant profile fields, 0006 guest ordering,
-    // 0007 kitchen operations.
-    expect(applied[0]?.count).toBe('9');
+    // 0007 kitchen operations, 0008 payments, 0009 the stored `is_simulated` flag.
+    expect(applied[0]?.count).toBe('10');
+  });
+
+  it('stores the simulated-payment flag on the payment row itself', async () => {
+    // ADR-0010 promises every simulated payment carries `is_simulated`; it is a real column, not a
+    // derived expression, so the evidence cannot change when a provider name is edited.
+    const rows = await queryRows<{
+      column_name: string;
+      is_nullable: string;
+      column_default: string;
+    }>(
+      handle.db,
+      sql`select column_name, is_nullable, column_default from information_schema.columns
+          where table_schema = 'app' and table_name = 'payments' and column_name = 'is_simulated'`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ is_nullable: 'NO', column_default: 'false' });
   });
 
   it('answers ping for readiness checks', async () => {

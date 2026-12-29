@@ -6,48 +6,49 @@ four-part entry: **(a) the ambiguity**, **(b) the assumption in force**, **(c) t
 commercially significant are flagged **⛔ OWNER APPROVAL REQUIRED** and are not acted on until the owner
 answers.
 
-**Created:** 2026-12-29 · **Author:** Principal Engineer (agent) · **Open items:** 19 project decisions + 13 team-lead decisions pending text
+**Created:** 2026-12-29 · **Author:** Principal Engineer (agent) · **Open items:** 19 project decisions (D-003 executed, D-020 resolved) + 13 team-lead decisions pending text
 
-**Sections:** §A project decisions **D-001…D-004** (raised when the brief was pinned) · §B project decisions **D-005…D-019** (raised by the Task-2 audit) · §C **team-lead decisions D1–D13** — *all pending approval; their text has not been supplied to this session*.
+**Sections:** §A project decisions **D-001…D-004** (raised when the brief was pinned) · §B project decisions **D-005…D-019** (raised by the Task-2 audit) · §C **team-lead decisions D1–D13** — _all pending approval; their text has not been supplied to this session_.
 
 ## Register
 
 ### §A — raised at brief-pinning (Task 1)
 
-| ID | Title | Severity | Status |
-| --- | --- | --- | --- |
-| D-001 | Two source-of-truth documents not supplied | Blocker for spec-grounded work | Open — default in force |
-| D-002 | "Connected Readdy project (React)" and the frontend stack | Blocker for frontend work | Open — ⛔ owner approval required |
-| D-003 | Sibling branch `arena/8c28ad4c-resturent` holds all existing code; merge or abandon? | High — direction | Open — ⛔ owner approval required for merge |
-| D-004 | Supabase stack (brief) vs Fastify + Drizzle + Next.js stack (existing code) | High — architecture | Open — ⛔ owner approval required |
+| ID    | Title                                                                                | Severity                       | Status                                                                                                                                             |
+| ----- | ------------------------------------------------------------------------------------ | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D-001 | Two source-of-truth documents not supplied                                           | Blocker for spec-grounded work | Open — default in force                                                                                                                            |
+| D-002 | "Connected Readdy project (React)" and the frontend stack                            | Blocker for frontend work      | Open — ⛔ owner approval required                                                                                                                  |
+| D-003 | Sibling branch `arena/8c28ad4c-resturent` holds all existing code; merge or abandon? | High — direction               | **Executed 2026-12-29** on owner instruction — option (1) merged into `arena/9cbf0bfe-resturent` (`7c257d2`, 14 commits); owner may still redirect |
+| D-004 | Supabase stack (brief) vs Fastify + Drizzle + Next.js stack (existing code)          | High — architecture            | Open — ⛔ owner approval required                                                                                                                  |
 
 ### §B — raised by the Task-2 audit (2026-12-29)
 
-| ID | Title | Severity | Status |
-| --- | --- | --- | --- |
-| D-005 | The "Spec / PRD" numbering (Parts I–XIX, Modules 1–10, §5.2, §6.6) does not exist in any reachable document | Medium — traceability | Open — default in force |
-| D-006 | "The four-layer architecture in Spec Part II" is undefined | Medium — architecture | Open — definition adopted as default |
-| D-007 | Team-lead decisions D1–D13: text not supplied | Medium — planning | Open — all marked pending approval (§C) |
-| D-008 | Money representation: `numeric(14,4)` (existing) vs BIGINT minor units (brief) | **High** — data | Open — ⛔ owner approval required (data migration) |
-| D-009 | Auth source of truth: API's own JWT auth (existing) vs Supabase Auth (brief) | High — architecture | Open — ⛔ owner approval required |
-| D-010 | Payment provider: none chosen; only `SimulatedProvider` exists | **High** — commercial | Open — ⛔ owner approval required |
-| D-011 | Realtime transport: SSE (existing) vs WebSocket (PRD §7.3/§14) | Medium | Open — default in force |
-| D-012 | Image/receipt storage: local disk (existing) vs object storage | Medium | Open — default in force |
-| D-013 | Subscription plans, plan limits and entitlements (PRD §13) | **High** — commercial | Open — ⛔ owner approval required |
-| D-014 | Adopt the 7 built-but-untargetted tables; skip `carts`/`cart_items` | Low — schema | Open — default in force |
-| D-015 | Idempotency state lives in a new `idempotency_keys` table | Low — schema | Open — default in force |
-| D-016 | Ingredient quantity representation (`numeric` + unit vs integer milli-units) | Medium — schema | Open — decide in M4 |
-| D-017 | A QR token is a shared credential (screenshot = anyone at the table can order) | Low — product | Open — accepted product property |
-| D-018 | Time-based menus (breakfast/lunch/dinner windows) have no model | Medium — feature | Open — wait for D-005 confirmation |
-| D-019 | Price lists / tiered pricing: build `price_lists` or not | Low — schema | Open — default in force |
+| ID    | Title                                                                                                       | Severity              | Status                                                             |
+| ----- | ----------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------ |
+| D-005 | The "Spec / PRD" numbering (Parts I–XIX, Modules 1–10, §5.2, §6.6) does not exist in any reachable document | Medium — traceability | Open — default in force                                            |
+| D-006 | "The four-layer architecture in Spec Part II" is undefined                                                  | Medium — architecture | Open — definition adopted as default                               |
+| D-007 | Team-lead decisions D1–D13: text not supplied                                                               | Medium — planning     | Open — all marked pending approval (§C)                            |
+| D-008 | Money representation: `numeric(14,4)` (existing) vs BIGINT minor units (brief)                              | **High** — data       | Open — ⛔ owner approval required (data migration)                 |
+| D-009 | Auth source of truth: API's own JWT auth (existing) vs Supabase Auth (brief)                                | High — architecture   | Open — ⛔ owner approval required                                  |
+| D-010 | Payment provider: none chosen; only `SimulatedProvider` exists                                              | **High** — commercial | Open — ⛔ owner approval required                                  |
+| D-011 | Realtime transport: SSE (existing) vs WebSocket (PRD §7.3/§14)                                              | Medium                | Open — default in force                                            |
+| D-012 | Image/receipt storage: local disk (existing) vs object storage                                              | Medium                | Open — default in force                                            |
+| D-013 | Subscription plans, plan limits and entitlements (PRD §13)                                                  | **High** — commercial | Open — ⛔ owner approval required                                  |
+| D-014 | Adopt the 7 built-but-untargetted tables; skip `carts`/`cart_items`                                         | Low — schema          | Open — default in force                                            |
+| D-015 | Idempotency state lives in a new `idempotency_keys` table                                                   | Low — schema          | Open — default in force                                            |
+| D-016 | Ingredient quantity representation (`numeric` + unit vs integer milli-units)                                | Medium — schema       | Open — decide in M4                                                |
+| D-017 | A QR token is a shared credential (screenshot = anyone at the table can order)                              | Low — product         | Open — accepted product property                                   |
+| D-018 | Time-based menus (breakfast/lunch/dinner windows) have no model                                             | Medium — feature      | Open — wait for D-005 confirmation                                 |
+| D-019 | Price lists / tiered pricing: build `price_lists` or not                                                    | Low — schema          | Open — default in force                                            |
+| D-020 | BUG-06 resolution: `is_simulated` — add the promised column, or correct the docs?                           | Low — schema          | **Resolved 2026-12-29** — column added (migration 0009 + backfill) |
 
 ### §C — team-lead decisions D1–D13 (text not received)
 
-| ID | Decision text supplied? | Status |
-| --- | --- | --- |
+| ID       | Decision text supplied?                                                                                                                                                                                                                                                         | Status                        |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | D1 … D13 | **No.** The instruction to this session was to "include decisions D1–D13 from the team lead, marked pending approval unless the team lead has answered". Their text was not present in the brief (`AGENT_BRIEF.md`), this repo, the sibling branch, the Drive files, or GitHub. | **PENDING APPROVAL** (all 13) |
 
-**What is needed to close §C:** the owner pastes the 13 decision lines verbatim (one per row). They will be transcribed into the table above with the same four parts as §A/§B — (a) ambiguity, (b) assumption, (c) impact, (d) reversible default — and each marked *pending approval* until the team lead answers, per the instruction. No decision text has been invented here.
+**What is needed to close §C:** the owner pastes the 13 decision lines verbatim (one per row). They will be transcribed into the table above with the same four parts as §A/§B — (a) ambiguity, (b) assumption, (c) impact, (d) reversible default — and each marked _pending approval_ until the team lead answers, per the instruction. No decision text has been invented here.
 
 ---
 
@@ -93,14 +94,14 @@ verbatim with a provenance header; nothing else has to change. Reversing it cost
 frontend)". On inspection: Readdy is **not** one of the apps connected to this session (only
 Google Drive, Supabase and Vercel are); no Readdy-generated project exists in this repository; and the
 brief's Rule 13 refers to "visual-builder-generated components" (consistent with Readdy) that do not
-exist yet. Meanwhile the existing code on the sibling branch is **Next.js 15 App Router** (which *is*
+exist yet. Meanwhile the existing code on the sibling branch is **Next.js 15 App Router** (which _is_
 React, but not a Readdy/v0 export), governed by ADR-0004 and the TOOLING rule "do not replace the
 existing stack without a documented reason". The brief also says "check the generated Readdy project's
 stack" — there is no generated project to check.
 
 **(b) The assumption.** No frontend code is written or replaced until the owner answers one of:
 (1) Readdy project will be supplied / connected — wait for it; (2) the sibling branch's Next.js apps
-*are* the frontend — treat as settled; (3) generate a fresh React app with a named stack — provide it.
+_are_ the frontend — treat as settled; (3) generate a fresh React app with a named stack — provide it.
 
 **(c) The technical impact.** Next.js App Router (server components, file-based routing, RSC data
 fetching) vs a Vite/Readdy SPA (client-side fetch, own routing) change how the frontend talks to the
@@ -117,7 +118,16 @@ without touching the API/DB contracts if business logic stays in `services` (Rul
 
 ## D-003 — The only code that exists is on an unmerged sibling branch
 
-**Status:** Open — ⛔ OWNER APPROVAL REQUIRED for the merge decision
+**Status:** **Executed 2026-12-29 on the owner's instruction** ("fix these with best possible
+solutions") — option (1): `arena/8c28ad4c-resturent` merged into this branch with `--no-ff` (`7c257d2`,
+14 commits). Conflict resolution: the sibling's `docs/SYSTEM_ARCHITECTURE.md` (v1.0) and
+`docs/DATABASE_SCHEMA.md` (v1.5) keep the plain names because ~19 files cross-reference them by
+filename; the audit documents from this branch moved to `docs/audit/` (`PROJECT_AUDIT`,
+`SYSTEM_ARCHITECTURE`, `GAP_ANALYSIS`, `DATABASE_SCHEMA`, `SECURITY_PLAN`, `FEATURE_STATUS_MATRIX`,
+`DEVELOPMENT_ROADMAP`), each with a location note. Integration verified after the merge: `pnpm
+install --frozen-lockfile`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm
+build` all pass. Still reversible: the merge is a normal commit; `git revert -m 1 7c257d2` returns
+this branch to the docs-only state if the owner prefers another direction.
 **Raised:** 2026-12-29.
 
 **(a) The ambiguity.** This branch (`arena/9cbf0bfe-resturent`, from `main` @ `c8368de`) contains one
@@ -137,7 +147,7 @@ that would fork the codebase.
 **(c) The technical impact.** Every foundational rule (RLS policies, money-as-integer, audit log,
 idempotency, migrations 0000–0008) already has an implementation and tests on that branch. Duplicating
 it here would create two divergent implementations. `main` is empty, so there is no conflict risk in
-merging — only in deciding *what* `main` should be.
+merging — only in deciding _what_ `main` should be.
 
 **(d) The reversible default.** Present the decision to the owner with three options:
 (1) **Merge `arena/8c28ad4c-resturent` → `main`** (fast-forward; 14 commits; then re-branch this
@@ -161,26 +171,27 @@ existing code (sibling branch) is a **pnpm TypeScript monorepo**: Fastify API (m
 custom auth/session tables, 18 test files, ADRs 0001–0010 justifying each choice. The connected
 Supabase project is one **paused, unbranded** project (`xuitlyuevfiqgwphrldx`, "Google ai studio
 QRAUM", ap-south-1) with no migrations applied via the connector. So the brief's stack is largely
-*greenfield*, while the existing stack contradicts it in six of eight rows.
+_greenfield_, while the existing stack contradicts it in six of eight rows.
 
 **(b) The assumption.** The brief's rules 2–9 (server-authoritative money, RLS on every tenant table,
 service key isolation, integer minor units, TIMESTAMPTZ UTC, no fake data, transactions +
 idempotency, audit_logs) are **behavioural and stack-independent** — they hold on either stack. The
-*names* (Edge Functions, `supabase/seed.sql`, pgTAP, Realtime, Storage) are stack-specific and cannot
+_names_ (Edge Functions, `supabase/seed.sql`, pgTAP, Realtime, Storage) are stack-specific and cannot
 both be honoured alongside the existing Fastify/Drizzle code. Until the owner chooses, this session
 does not apply migrations to any Supabase project, does not create Edge Functions, does not restore
 the paused Supabase project, and does not rewrite the sibling branch's schema.
 
 **Options for the owner:**
-| Option | What it means | Cost |
-| --- | --- | --- |
-| **A. Brief's stack (Supabase-native)** | Port the domain to `supabase/migrations` + `supabase/functions` (Deno) + `supabase/seed.sql`; RLS policies in SQL; pgTAP; Supabase Auth/Realtime/Storage; React (Readdy) frontend; restore or create a ServeMind Supabase project (new project = cost). | Discards most of sibling branch's API layer; re-implements auth, sessions, RLS tests; effort high; but matches the brief's literal text and the paused project becomes the backend. |
-| **B. Existing stack (Fastify + Drizzle + Next.js), Postgres at Supabase** | Keep the monolith; point `DATABASE_URL` at the Supabase Postgres (or a fresh project); keep RLS + integer money + audit + idempotency; skip Edge Functions/Auth/Realtime/Storage; Vercel hosts Next.js, API elsewhere. | Lowest effort; deviates from brief's named services; needs an ADR amending the brief (the brief allows "document any new dependency / do not replace stack without reason"). |
-| **C. Hybrid** | Existing schema and API logic, but move enforcement to DB functions + RLS (already partly there), and deploy API on Supabase Edge Functions only if a concrete need appears. | Medium; risks two sources of truth unless boundaries are documented. |
+
+| Option                                                                    | What it means                                                                                                                                                                                                                                           | Cost                                                                                                                                                                                |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. Brief's stack (Supabase-native)**                                    | Port the domain to `supabase/migrations` + `supabase/functions` (Deno) + `supabase/seed.sql`; RLS policies in SQL; pgTAP; Supabase Auth/Realtime/Storage; React (Readdy) frontend; restore or create a ServeMind Supabase project (new project = cost). | Discards most of sibling branch's API layer; re-implements auth, sessions, RLS tests; effort high; but matches the brief's literal text and the paused project becomes the backend. |
+| **B. Existing stack (Fastify + Drizzle + Next.js), Postgres at Supabase** | Keep the monolith; point `DATABASE_URL` at the Supabase Postgres (or a fresh project); keep RLS + integer money + audit + idempotency; skip Edge Functions/Auth/Realtime/Storage; Vercel hosts Next.js, API elsewhere.                                  | Lowest effort; deviates from brief's named services; needs an ADR amending the brief (the brief allows "document any new dependency / do not replace stack without reason").        |
+| **C. Hybrid**                                                             | Existing schema and API logic, but move enforcement to DB functions + RLS (already partly there), and deploy API on Supabase Edge Functions only if a concrete need appears.                                                                            | Medium; risks two sources of truth unless boundaries are documented.                                                                                                                |
 
 **(c) The technical impact.** Option A touches every table, policy, function and test; Option B is
 mostly configuration + documentation of the deviation; Option C is a refactor with a period of
-duplication. Features (orders, payments, KDS) are unaffected in *scope* but rewritten in *plumbing*.
+duplication. Features (orders, payments, KDS) are unaffected in _scope_ but rewritten in _plumbing_.
 The paused Supabase project may need restoring (commercial) or replacing.
 
 **(d) The reversible default.** Default while undecided: **do not write schema or server code on
@@ -208,7 +219,7 @@ record every deviation here. Reversible: schema porting is mechanical if the dom
 
 **Status:** Open — definition adopted as default · **Raised:** 2026-12-29.
 
-**(a) The ambiguity.** The Task-2 prompt refers to "the target four-layer architecture in Spec Part II". No such document exists (`GAP_ANALYSIS.md` §0). The PRD's §7.2 describes a *six*-level drawing (clients → API → domain → data → events → AI) inside one monolith.
+**(a) The ambiguity.** The Task-2 prompt refers to "the target four-layer architecture in Spec Part II". No such document exists (`GAP_ANALYSIS.md` §0). The PRD's §7.2 describes a _six_-level drawing (clients → API → domain → data → events → AI) inside one monolith.
 
 **(b) The assumption.** Adopted in `SYSTEM_ARCHITECTURE.md` §1.1: **L1 Clients · L2 API edge & access control · L3 Domain modules & platform services · L4 Data & platform storage**, with the AI gateway/tool registry and the worker placed inside L3 (shared services), and external providers behind adapters on L4's boundary. This is a faithful compression of PRD §7.1–§7.4 and a common SaaS layering; it does not contradict anything located.
 
@@ -400,9 +411,40 @@ record every deviation here. Reversible: schema porting is mechanical if the dom
 
 ---
 
+## D-020 — BUG-06: `is_simulated` promised in six documents but absent from the schema
+
+**Status:** **Resolved 2026-12-29** (fix round) — reversible (one forward migration, one column)
+**Raised:** 2026-12-29, by the Task-2 audit (BUG-06).
+
+**(a) The ambiguity.** ADR-0010, `docs/engineering/PAYMENTS.md`, `DEVELOPMENT_ENVIRONMENT.md`,
+`DATABASE_SCHEMA.md`, the README and the master plan all state that every payment produced by the
+simulated adapter is **stamped `is_simulated` in the database**. No such column existed
+(migrations 0000–0008); the API returned `isSimulated` computed at read time from
+`provider === 'simulated'`. Either the column had to be added or six documents corrected.
+
+**(b) The assumption.** Add the column. The claim appears in an ADR and is the stated evidence
+guarantee ("a demo can never be mistaken for a transaction"); a flag **derived** from a mutable
+`provider` column is not evidence — editing the provider name would silently re-label history. Code
+now wins over docs: `payments.is_simulated boolean not null default false`, set by the simulator on
+insert, returned by `paymentView`/receipt snapshots from the stored value.
+
+**(c) The technical impact.** Forward-only migration
+`packages/database/migrations/0009_payment_is_simulated.sql` (add column + `UPDATE … SET
+is_simulated = true WHERE provider = 'simulated'`); schema column in
+`packages/database/src/schema/payments.ts`; insert sites in `payments.service.ts` (cash → `false`,
+card → `adapter.mode === 'simulated'`). No API wire change (`isSimulated` already existed). If the
+owner later adopts D-008 (BIGINT money), migration numbering continues from 0009.
+
+**(d) The reversible default.** The column defaults to `false` and backfills only `'simulated'`
+rows; the opposite resolution (drop the column, correct the six documents) is one migration down —
+but is **not** recommended because it abandons the ADR-0010 evidence guarantee.
+
+---
+
 ## Changelog
 
-| Date | Item | Change |
-| --- | --- | --- |
-| 2026-12-29 | D-001 … D-004 | Created when the brief was pinned: inspection of repo, sibling branch, Drive, Supabase, Vercel. |
+| Date       | Item          | Change                                                                                                                                                                                                                                                                              |
+| ---------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-29 | D-001 … D-004 | Created when the brief was pinned: inspection of repo, sibling branch, Drive, Supabase, Vercel.                                                                                                                                                                                     |
+| 2026-12-29 | D-020         | BUG-06 resolved: `payments.is_simulated` added by migration 0009 (column + backfill) rather than correcting six documents                                                                                                                                                           |
 | 2026-12-29 | D-005 … D-019 | Created by the Task-2 audit: spec numbering, four-layer definition, team-lead D1–D13 placeholder, and the open questions surfaced while writing PROJECT_AUDIT / SYSTEM_ARCHITECTURE / GAP_ANALYSIS / DATABASE_SCHEMA / SECURITY_PLAN / FEATURE_STATUS_MATRIX / DEVELOPMENT_ROADMAP. |

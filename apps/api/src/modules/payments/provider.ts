@@ -11,18 +11,21 @@
  *    pending → authorised → captured → refunded path, the failure path and the webhook path are all
  *    exercised by tests instead of by hope.
  *
- * **No live provider is wired here, and this build does not claim one works.** `PAYMENT_PROVIDER=stripe`
- * is recognised as a *name* and answered with "no adapter in this build" rather than silently falling
- * back to something that pretends. A live adapter is added by implementing this interface, and only
- * after it has been exercised against the provider's own sandbox does `verifiedAgainstProvider` ever
- * become true — that flag is not an environment variable nobody can check, it is a constant in this
- * file with a comment telling the next person what to do.
+ * **No live provider is wired here, and this build does not claim one works.** `PAYMENT_PROVIDER`
+ * accepts `none`, `cash`, `manual` or `simulated`; any other name is refused at startup by the
+ * configuration schema (`platform/config/env.ts`) rather than silently falling back to something
+ * that pretends. A live adapter is added by implementing this interface, and only after it has been
+ * exercised against the provider's own sandbox does `verifiedAgainstProvider` ever become true —
+ * that flag is not an environment variable nobody can check, it is a constant in this file with a
+ * comment telling the next person what to do.
  *
  * The rule the seam enforces: **card data never crosses it.** A charge request carries an amount and a
  * reference to a method, never a number. A charge result carries a provider reference, a brand and four
  * digits. There is no code path here that could accept a PAN, which is why there is no column for one.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+
+import type { PaymentsConfig } from '../../platform/config/env';
 
 export type ProviderMode = 'none' | 'simulated' | 'live';
 
@@ -99,6 +102,9 @@ export class SimulatedProvider implements PaymentProvider {
   readonly supportsRefunds = true;
   readonly supportsStatusQuery = false;
 
+  /** Resolved once at boot from `PaymentsConfig`; this class never reads `process.env`. */
+  constructor(private readonly webhookSecret: string | undefined) {}
+
   async charge(input: ChargeInput): Promise<ProviderOutcome> {
     // A documented way to make a payment fail, for the tests and for staff training.
     if (input.amount.endsWith('0013')) {
@@ -133,7 +139,7 @@ export class SimulatedProvider implements PaymentProvider {
     rawBody: string,
     headers: Record<string, string | string[] | undefined>,
   ): WebhookVerdict {
-    const secret = process.env.PAYMENT_WEBHOOK_SECRET;
+    const secret = this.webhookSecret;
     if (!secret) {
       return {
         valid: false,
@@ -166,30 +172,28 @@ export interface ProviderStatus {
   verifiedAgainstProvider: boolean;
 }
 
-const simulated = new SimulatedProvider();
+const KNOWN_PROVIDERS = ['cash', 'simulated'];
 
 /**
- * Which adapter this process will use.
+ * Which adapter this process will use, decided by validated configuration.
  *
- * Read once per call rather than cached at boot: a test can flip it, and reading an environment
- * variable is cheaper than a stale answer about whether money can move.
+ * `simulated` (the default) is the offline adapter. `none`, `cash` and `manual` are all "manual
+ * methods only": there is no card adapter, and card methods report themselves unavailable rather
+ * than pretending. The configuration schema refuses every other name at boot.
  */
-export function activeProvider(): PaymentProvider | null {
-  const requested = (process.env.PAYMENT_PROVIDER ?? '').trim().toLowerCase();
-  if (requested === '' || requested === 'simulated') return simulated;
-  // A provider name we know but have not implemented. Not a fallback, an honest "no".
+export function activeProvider(config: PaymentsConfig): PaymentProvider | null {
+  if (config.provider === 'simulated') return new SimulatedProvider(config.webhookSecret);
   return null;
 }
 
-export function providerStatus(): ProviderStatus {
-  const requested = (process.env.PAYMENT_PROVIDER ?? '').trim().toLowerCase();
-  const active = activeProvider();
+export function providerStatus(config: PaymentsConfig): ProviderStatus {
+  const active = activeProvider(config);
 
   if (active) {
     return {
       mode: 'simulated',
       activeProvider: active.name,
-      knownProviders: ['cash', 'simulated'],
+      knownProviders: KNOWN_PROVIDERS,
       message:
         'No live payment provider is configured. Card payments run through the built-in simulated ' +
         'adapter: it records a reference and a capture, and moves no real money. Cash and counter ' +
@@ -198,14 +202,16 @@ export function providerStatus(): ProviderStatus {
     };
   }
 
+  const message =
+    config.provider === 'none'
+      ? 'No payment provider is configured. Cash and counter payments work; card methods are unavailable.'
+      : `PAYMENT_PROVIDER="${config.provider}" means manual payments only: cash and counter ` +
+        'payments work; card methods are unavailable.';
   return {
     mode: 'none',
     activeProvider: null,
-    knownProviders: ['cash', 'simulated'],
-    message: requested
-      ? `PAYMENT_PROVIDER="${requested}" has no adapter in this build, so card methods are ` +
-        'unavailable. Cash and counter payments work; nothing else will be marked available.'
-      : 'No payment provider is configured. Cash and counter payments work; card methods are unavailable.',
+    knownProviders: KNOWN_PROVIDERS,
+    message,
     verifiedAgainstProvider: false,
   };
 }
@@ -218,14 +224,17 @@ export function isManualMethod(code: string): boolean {
 }
 
 /** Whether this adapter claims the method code. */
-export function providerForMethod(code: string): PaymentProvider | null {
+export function providerForMethod(code: string, config: PaymentsConfig): PaymentProvider | null {
   if (isManualMethod(code)) return null;
-  const provider = activeProvider();
+  const provider = activeProvider(config);
   return provider && (provider.methodCodes as readonly string[]).includes(code) ? provider : null;
 }
 
-export function providerByName(name: string | null): PaymentProvider | null {
+export function providerByName(
+  name: string | null,
+  config: PaymentsConfig,
+): PaymentProvider | null {
   if (!name) return null;
-  if (name === simulated.name) return activeProvider();
+  if (name === 'simulated') return activeProvider(config);
   return null;
 }

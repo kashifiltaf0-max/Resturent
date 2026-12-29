@@ -64,6 +64,13 @@
       "when": 1796473877310,
       "tag": "0008_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798587743531,
+      "tag": "0009_payment_is_simulated",
+      "breakpoints": true
     }
   ]
 }

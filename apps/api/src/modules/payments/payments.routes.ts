@@ -115,6 +115,8 @@ const branchQuery = {
 } as const;
 
 export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
+  // Payment settings are resolved once at boot (Zod-validated) and read from the instance here.
+  const payments = app.config.payments;
   const handle = () => {
     const database = app.database;
     if (!database) throw AppError.dependencyUnavailable('The database is not configured.');
@@ -165,8 +167,8 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
       const { branchId } = request.query as { branchId: string };
       await assertBranchInScope(organizationId, request.auth!, branchId);
       return {
-        data: await listPaymentMethods(handle(), organizationId, branchId),
-        provider: providerStatus(),
+        data: await listPaymentMethods(handle(), organizationId, branchId, payments),
+        provider: providerStatus(payments),
       };
     },
   );
@@ -181,7 +183,7 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
         response: { 200: PaymentProviderStatusSchema, ...errors },
       },
     },
-    async () => providerStatus(),
+    async () => providerStatus(payments),
   );
 
   /* ----------------------------------------------------------------------------------------------
@@ -203,7 +205,7 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
       const organizationId = requireOrganization(request.auth!);
       const { branchId } = request.params as { branchId: string };
       await assertBranchInScope(organizationId, request.auth!, branchId);
-      return posDashboard(handle(), organizationId, branchId);
+      return posDashboard(handle(), organizationId, branchId, payments);
     },
   );
 
@@ -366,7 +368,7 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
       const organizationId = requireOrganization(request.auth!);
       const { branchId } = request.params as { branchId: string };
       await assertBranchInScope(organizationId, request.auth!, branchId);
-      return reconcile(handle(), organizationId, branchId);
+      return reconcile(handle(), organizationId, branchId, payments);
     },
   );
 
@@ -641,6 +643,7 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
           ...body,
           methodCode: 'cash',
         },
+        payments,
       );
       await recordAudit(handle().db, {
         organizationId,
@@ -694,6 +697,7 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
           ...body,
           idempotencyKey: body.idempotencyKey ?? (typeof header === 'string' ? header : undefined),
         },
+        payments,
       );
       await recordAudit(handle().db, {
         organizationId,
@@ -740,6 +744,7 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
         paymentId,
         request.auth!.userId,
         body,
+        payments,
       );
       await recordAudit(handle().db, {
         organizationId,
@@ -824,6 +829,7 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
         paymentId,
         request.auth!.userId,
         body,
+        payments,
       );
       await recordAudit(handle().db, {
         organizationId,
@@ -1000,6 +1006,7 @@ export async function paymentsRoutes(app: FastifyInstance): Promise<void> {
           params.provider,
           rawBody,
           request.headers as Record<string, string | string[] | undefined>,
+          payments,
         );
         if (!result.accepted) {
           throw AppError.unauthenticated(result.message);

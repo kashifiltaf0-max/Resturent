@@ -151,23 +151,27 @@ review replies, and a browser-level E2E suite (no browser in this environment �
 
 ## Agent brief, audit and decision register
 
-| Path | Contents |
-| --- | --- |
-| [`AGENT_BRIEF.md`](AGENT_BRIEF.md) | The pinned principal-engineer brief: verbatim instructions, project binding, rules mapping |
-| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Ambiguity register D-001 … D-019 (assumption · impact · reversible default) |
-| [`docs/PRODUCT_THESIS.md`](docs/PRODUCT_THESIS.md) | ⚠️ Placeholder — the named source document was not supplied (D-001) |
-| [`docs/TECHNICAL_SPECIFICATION.md`](docs/TECHNICAL_SPECIFICATION.md) | ⚠️ Placeholder — the named source document was not supplied (D-001) |
-| [`docs/audit/PROJECT_AUDIT.md`](docs/audit/PROJECT_AUDIT.md) | System audit: what exists, what works, mock-data map, defects found, dependency versions |
-| [`docs/audit/SYSTEM_ARCHITECTURE.md`](docs/audit/SYSTEM_ARCHITECTURE.md) | Current architecture vs the four-layer target (Mermaid) |
-| [`docs/audit/GAP_ANALYSIS.md`](docs/audit/GAP_ANALYSIS.md) | Spec section → Exists / Partial / Missing / Conflicts, with evidence |
-| [`docs/audit/DATABASE_SCHEMA.md`](docs/audit/DATABASE_SCHEMA.md) | 54 built tables vs the 114-table target → final list, additions, redundancy, ERD |
-| [`docs/audit/SECURITY_PLAN.md`](docs/audit/SECURITY_PLAN.md) | RLS model, auth helpers, Edge Function auth pattern, QR token model, secrets per environment |
-| [`docs/audit/FEATURE_STATUS_MATRIX.md`](docs/audit/FEATURE_STATUS_MATRIX.md) | One row per feature: status + blocking dependency |
-| [`docs/audit/DEVELOPMENT_ROADMAP.md`](docs/audit/DEVELOPMENT_ROADMAP.md) | Phase 0 → M7 sequence, gates, risks |
+| Path                                                                         | Contents                                                                                     |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [`AGENT_BRIEF.md`](AGENT_BRIEF.md)                                           | The pinned principal-engineer brief: verbatim instructions, project binding, rules mapping   |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md)                                     | Ambiguity register D-001 … D-019 (assumption · impact · reversible default)                  |
+| [`docs/PRODUCT_THESIS.md`](docs/PRODUCT_THESIS.md)                           | ⚠️ Placeholder — the named source document was not supplied (D-001)                          |
+| [`docs/TECHNICAL_SPECIFICATION.md`](docs/TECHNICAL_SPECIFICATION.md)         | ⚠️ Placeholder — the named source document was not supplied (D-001)                          |
+| [`docs/audit/PROJECT_AUDIT.md`](docs/audit/PROJECT_AUDIT.md)                 | System audit: what exists, what works, mock-data map, defects found, dependency versions     |
+| [`docs/audit/SYSTEM_ARCHITECTURE.md`](docs/audit/SYSTEM_ARCHITECTURE.md)     | Current architecture vs the four-layer target (Mermaid)                                      |
+| [`docs/audit/GAP_ANALYSIS.md`](docs/audit/GAP_ANALYSIS.md)                   | Spec section → Exists / Partial / Missing / Conflicts, with evidence                         |
+| [`docs/audit/DATABASE_SCHEMA.md`](docs/audit/DATABASE_SCHEMA.md)             | 54 built tables vs the 114-table target → final list, additions, redundancy, ERD             |
+| [`docs/audit/SECURITY_PLAN.md`](docs/audit/SECURITY_PLAN.md)                 | RLS model, auth helpers, Edge Function auth pattern, QR token model, secrets per environment |
+| [`docs/audit/FEATURE_STATUS_MATRIX.md`](docs/audit/FEATURE_STATUS_MATRIX.md) | One row per feature: status + blocking dependency                                            |
+| [`docs/audit/DEVELOPMENT_ROADMAP.md`](docs/audit/DEVELOPMENT_ROADMAP.md)     | Phase 0 → M7 sequence, gates, risks                                                          |
 
 **Supabase:** the only connected project is **INACTIVE** with no schema, no Edge Functions and no
 secrets. Migrations cannot be applied from this environment — see
 `docs/audit/SECURITY_PLAN.md` §7.
 
-**Status of the defects in `docs/audit/PROJECT_AUDIT.md` §6:** BUG-01 … BUG-07 are fixed in
-`docs/audit/` — see the "Fixed" column in that table.
+**Status of the defects in `docs/audit/PROJECT_AUDIT.md` §6:** BUG-01 … BUG-07 were fixed in code
+on this branch (2026-12-29) — each row's **"Fixed"** column names the change and the test that covers
+it. Notably: the `postgres` `ping()` regression is covered by a wire-protocol stub test, `PAYMENT_*`
+settings moved into the Zod config (unknown provider names now refuse to boot), both web apps gained
+unit tests (0 → 23), and `payments.is_simulated` became a real, backfilled column (migration 0009).
+Test count after the fixes: **165**.

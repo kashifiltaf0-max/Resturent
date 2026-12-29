@@ -20,6 +20,42 @@ const booleanish = (fallback: boolean) =>
     z.enum(['true', 'false', '1', '0']).transform((value) => value === 'true' || value === '1'),
   );
 
+/**
+ * Payment provider settings this build can honour.
+ *
+ * `simulated` is the built-in offline adapter; `none`, `cash` and `manual` all mean "manual methods
+ * only" (no card adapter). Any other name — `stripe`, for instance — is a startup error: a process
+ * must not boot claiming a provider it has no adapter for, and it must never silently fall back to
+ * a simulator while reporting something else. See `docs/engineering/PAYMENTS.md`.
+ */
+export const PAYMENT_PROVIDER_SETTINGS = ['none', 'cash', 'manual', 'simulated'] as const;
+export type PaymentProviderSetting = (typeof PAYMENT_PROVIDER_SETTINGS)[number];
+
+export interface PaymentsConfig {
+  readonly provider: PaymentProviderSetting;
+  /** HMAC-SHA256 key for provider callbacks. `undefined` means no callback can verify. */
+  readonly webhookSecret: string | undefined;
+}
+
+const paymentProviderSetting = z.preprocess(
+  (value) => {
+    if (typeof value !== 'string') return value;
+    const requested = value.trim().toLowerCase();
+    return requested === '' ? undefined : requested;
+  },
+  z
+    .enum(PAYMENT_PROVIDER_SETTINGS, {
+      error: (issue) =>
+        `"${String(issue.input)}" has no adapter in this build. Use one of: ${PAYMENT_PROVIDER_SETTINGS.join(', ')}.`,
+    })
+    .default('simulated'),
+);
+
+const optionalSecret = z.preprocess(
+  (value) => (typeof value === 'string' ? value.trim() || undefined : value),
+  z.string().optional(),
+);
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   SERVICE_NAME: z.string().min(1).default('serve-mind-api'),
@@ -49,6 +85,11 @@ const EnvSchema = z.object({
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
   DATABASE_SSL: booleanish(false),
   PGLITE_DATA_DIR: z.string().optional(),
+
+  /** `none` | `cash` | `manual` | `simulated`. Anything else is refused at boot, never downgraded. */
+  PAYMENT_PROVIDER: paymentProviderSetting,
+  /** HMAC-SHA256 key for provider callbacks. Unset = nothing verifies, so no callback is applied. */
+  PAYMENT_WEBHOOK_SECRET: optionalSecret,
 });
 
 export type AppEnvironment = z.infer<typeof EnvSchema>['NODE_ENV'];
@@ -72,6 +113,7 @@ export interface AppConfig {
   };
   readonly appPublicUrl: string;
   readonly uploadsDir: string;
+  readonly payments: PaymentsConfig;
 }
 
 /** Local-only default. Production refuses to start on it (see `loadConfig`). */
@@ -124,6 +166,10 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     },
     appPublicUrl: env.APP_PUBLIC_URL.replace(/\/+$/, ''),
     uploadsDir: env.UPLOAD_DIR,
+    payments: {
+      provider: env.PAYMENT_PROVIDER,
+      webhookSecret: env.PAYMENT_WEBHOOK_SECRET,
+    },
     // Driver selection and production guards live in one place: the database package.
     database: loadDatabaseConfig({
       NODE_ENV: env.NODE_ENV,

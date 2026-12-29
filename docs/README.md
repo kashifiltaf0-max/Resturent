@@ -76,19 +76,19 @@ The working documents of this session's engineering agent. They are not specific
 the standing brief, the ambiguity register and an independent audit of this repository, kept
 separate from the specs above so the specs stay the product source of truth.
 
-| File | Status | Notes |
-| --- | --- | --- |
-| [`../AGENT_BRIEF.md`](../AGENT_BRIEF.md) | Pinned 2026-12-29 | Standing brief for all agents; verbatim + project binding |
-| [`DECISIONS.md`](DECISIONS.md) | Live — D-001 … D-019 + team-lead D1–D13 (pending text) | Ambiguity register (assumption · impact · reversible default) |
-| [`PRODUCT_THESIS.md`](PRODUCT_THESIS.md) | ⚠️ **Placeholder** | Named source document not supplied — no §N citation valid (D-001) |
-| [`TECHNICAL_SPECIFICATION.md`](TECHNICAL_SPECIFICATION.md) | ⚠️ **Placeholder** | Named source document not supplied — no §N citation valid (D-001) |
-| [`audit/PROJECT_AUDIT.md`](audit/PROJECT_AUDIT.md) | Audit, 2026-12-29 | What exists on every surface, what works with evidence, mock-data map, defects BUG-01…BUG-07 (fixed), dependency versions |
-| [`audit/SYSTEM_ARCHITECTURE.md`](audit/SYSTEM_ARCHITECTURE.md) | Audit, 2026-12-29 | Current architecture vs a four-layer target (Mermaid) |
-| [`audit/GAP_ANALYSIS.md`](audit/GAP_ANALYSIS.md) | Audit, 2026-12-29 | Spec section → Exists / Partial / Missing / Conflicts, with evidence |
-| [`audit/DATABASE_SCHEMA.md`](audit/DATABASE_SCHEMA.md) | Audit, 2026-12-29 | 54 built tables vs the 114-table target → final list, additions, redundancy, ERD |
-| [`audit/SECURITY_PLAN.md`](audit/SECURITY_PLAN.md) | Audit, 2026-12-29 | RLS model, auth helpers, QR token model, secrets per environment, Supabase migration path |
-| [`audit/FEATURE_STATUS_MATRIX.md`](audit/FEATURE_STATUS_MATRIX.md) | Audit, 2026-12-29 | One row per feature: status + blocking dependency |
-| [`audit/DEVELOPMENT_ROADMAP.md`](audit/DEVELOPMENT_ROADMAP.md) | Audit, 2026-12-29 | Phase 0 → M7 sequence, gates, risks |
+| File                                                               | Status                                                 | Notes                                                                                                                     |
+| ------------------------------------------------------------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| [`../AGENT_BRIEF.md`](../AGENT_BRIEF.md)                           | Pinned 2026-12-29                                      | Standing brief for all agents; verbatim + project binding                                                                 |
+| [`DECISIONS.md`](DECISIONS.md)                                     | Live — D-001 … D-019 + team-lead D1–D13 (pending text) | Ambiguity register (assumption · impact · reversible default)                                                             |
+| [`PRODUCT_THESIS.md`](PRODUCT_THESIS.md)                           | ⚠️ **Placeholder**                                     | Named source document not supplied — no §N citation valid (D-001)                                                         |
+| [`TECHNICAL_SPECIFICATION.md`](TECHNICAL_SPECIFICATION.md)         | ⚠️ **Placeholder**                                     | Named source document not supplied — no §N citation valid (D-001)                                                         |
+| [`audit/PROJECT_AUDIT.md`](audit/PROJECT_AUDIT.md)                 | Audit, 2026-12-29                                      | What exists on every surface, what works with evidence, mock-data map, defects BUG-01…BUG-07 (fixed), dependency versions |
+| [`audit/SYSTEM_ARCHITECTURE.md`](audit/SYSTEM_ARCHITECTURE.md)     | Audit, 2026-12-29                                      | Current architecture vs a four-layer target (Mermaid)                                                                     |
+| [`audit/GAP_ANALYSIS.md`](audit/GAP_ANALYSIS.md)                   | Audit, 2026-12-29                                      | Spec section → Exists / Partial / Missing / Conflicts, with evidence                                                      |
+| [`audit/DATABASE_SCHEMA.md`](audit/DATABASE_SCHEMA.md)             | Audit, 2026-12-29                                      | 54 built tables vs the 114-table target → final list, additions, redundancy, ERD                                          |
+| [`audit/SECURITY_PLAN.md`](audit/SECURITY_PLAN.md)                 | Audit, 2026-12-29                                      | RLS model, auth helpers, QR token model, secrets per environment, Supabase migration path                                 |
+| [`audit/FEATURE_STATUS_MATRIX.md`](audit/FEATURE_STATUS_MATRIX.md) | Audit, 2026-12-29                                      | One row per feature: status + blocking dependency                                                                         |
+| [`audit/DEVELOPMENT_ROADMAP.md`](audit/DEVELOPMENT_ROADMAP.md)     | Audit, 2026-12-29                                      | Phase 0 → M7 sequence, gates, risks                                                                                       |
 
 ## Conventions for these documents
 

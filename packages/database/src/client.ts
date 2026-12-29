@@ -59,8 +59,11 @@ export async function createDatabase(
       driver: 'postgres',
       db,
       migrate: () => migratePostgres(db, { migrationsFolder }),
+      // Round-trip through the driver this handle was built with. Using the PGlite handle here
+      // (as a previous revision did) threw a ReferenceError before reaching the network, which
+      // made `/health/ready` answer 503 on every real PostgreSQL deployment.
       ping: async () => {
-        await pgliteDb.execute(sql`select 1`);
+        await db.execute(sql`select 1`);
       },
       close: async () => {
         await client.end({ timeout: 5 });

@@ -2,12 +2,11 @@
 
 > **Location note (2026-12-29):** this is one of the Task-2 audit documents. They were moved from `docs/` to `docs/audit/` when the sibling implementation branch was merged and its own specs took the plain names (`docs/SYSTEM_ARCHITECTURE.md`, `docs/DATABASE_SCHEMA.md` are the v1.0/v1.5 specifications; the audit's files are these). Sibling links inside this set (`SYSTEM_ARCHITECTURE.md`, `DATABASE_SCHEMA.md`) refer to the files in this folder.
 
-
 **Inspection date:** 2026-12-29 · **Status:** target architecture (recorded here to fix the design
 intent before any code is written on this branch).
 **Basis:** `docs/PRD.md` (imported verbatim, PRD v1.0) §5–§12, §14–§20 and §7.1 "Foundational
 decisions"; `docs/SYSTEM_ARCHITECTURE.md` (v1.0 spec) as the design
-rationale; plus the working note *"target four-layer architecture"* quoted in the Principal Engineer
+rationale; plus the working note _"target four-layer architecture"_ quoted in the Principal Engineer
 brief (no source anywhere — see **D-005**). The numbering "Spec Part II" does not exist in any
 reachable document (see `GAP_ANALYSIS.md` §0).
 
@@ -25,12 +24,12 @@ The brief calls for a **four-layer architecture**. No document in the workspace,
 describes such a model (D-005), so this document defines one, from the PRD's own layers, and
 pins it down here as the reference for everything that follows:
 
-| Layer | Name | Owns | Never does |
-| --- | --- | --- | --- |
-| **L1** | **Clients / experience** | Guest web, management web, kitchen display, POS, waiter view | Query the DB; compute prices, totals, tax, discounts; decide status; hold secrets |
-| **L2** | **API edge & access control** | HTTP endpoints (REST, `/api/v1`), authentication, tenant resolution, request validation, rate limiting, error contract, idempotency keys, background worker | Contain domain rules — it only routes, authenticates, validates and shapes |
-| **L3** | **Domain modules & platform services** | Business rules, transactions, state machines, pricing, permissions, audit, outbox, realtime fan-out, AI tool registry | Talk to the network directly without an adapter; write tenant data without a tenant context |
-| **L4** | **Data & platform storage** | PostgreSQL (system of record), object storage (images/receipts), Redis (cache, rate limits, locks only), auth provider, external payment/webhook endpoints | Be the source of truth for anything except PostgreSQL — no money, stock or status is derived from cache or browser |
+| Layer  | Name                                   | Owns                                                                                                                                                        | Never does                                                                                                         |
+| ------ | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **L1** | **Clients / experience**               | Guest web, management web, kitchen display, POS, waiter view                                                                                                | Query the DB; compute prices, totals, tax, discounts; decide status; hold secrets                                  |
+| **L2** | **API edge & access control**          | HTTP endpoints (REST, `/api/v1`), authentication, tenant resolution, request validation, rate limiting, error contract, idempotency keys, background worker | Contain domain rules — it only routes, authenticates, validates and shapes                                         |
+| **L3** | **Domain modules & platform services** | Business rules, transactions, state machines, pricing, permissions, audit, outbox, realtime fan-out, AI tool registry                                       | Talk to the network directly without an adapter; write tenant data without a tenant context                        |
+| **L4** | **Data & platform storage**            | PostgreSQL (system of record), object storage (images/receipts), Redis (cache, rate limits, locks only), auth provider, external payment/webhook endpoints  | Be the source of truth for anything except PostgreSQL — no money, stock or status is derived from cache or browser |
 
 Cross-cutting (in every layer): observability (structured logs with request ID, metrics), security
 (secret handling, input validation at boundaries), audit.
@@ -88,18 +87,18 @@ flowchart TB
 Everything the product promises (correct prices, correct totals, legal status transitions, correct
 stock deduction, verified payments, entitlements, permissions) is decided in **L3 on top of L4**. L1
 is a view over that. Any L1 logic that looks like a rule (a price, a total, a "can I?" check) is a
-defect. This mirrors the PRD's non-negotiable: *"Business logic → Service layer … API → Business
-logic → Database … No business logic in components."*
+defect. This mirrors the PRD's non-negotiable: _"Business logic → Service layer … API → Business
+logic → Database … No business logic in components."_
 
 ### 1.3 Current state against the four layers (2026-12-29)
 
-| Layer | Built? | What exists (existing branch) | What is missing |
-| --- | --- | --- | --- |
-| L1 Clients | **Partial** | 2 Next.js 16 apps: guest (10 pages) + management (48 pages). Kitchen display and POS are pages of management-web. No waiter-specific view. No offline mode. | 58 pages, **0 unit tests**, **0 E2E**; guest payment page; delivery; waiter order-taking screen; multi-language; PWA/offline |
-| L2 API edge | **Partial–strong** | Fastify 5, 16 module dirs, 128 documented paths, Zod + TypeBox validation, auth (jose HS256, rotating refresh), `withTenant` role switch, rate limit (global only), error envelope, pino + request id, OpenAPI; **SSE** in-process | **Worker process absent** (outbox written, never consumed); no per-endpoint rate limit tuning; idempotency supported on orders/webhooks only; no WebSocket upgrade; `PAYMENT_*` env not schema-validated (BUG-02); `/health/ready` broken on real Postgres (BUG-01) |
-| L3 Domain + platform | **Partial** | 3 milestones of modules (platform core, catalogue/menu/floor, ordering + kitchen ops + payments) — all in `apps/api/src/modules/*/services/*.ts`, transactionally tested; platform services: permissions, audit (append-only), outbox (write), realtime (SSE) | inventory, procurement, recipes, CRM, marketing, analytics, AI, notifications — **none**; staff scheduling; delivery; promotions; loyalty; platform super-admin |
-| L4 Data | **Partial–strong** | PostgreSQL schema `app`, 54 tables, RLS on 48 (enabled + forced), 9 security-definer functions, 11 append-only tables, roles `app_api` / owner, dual driver (PGlite dev/tests, `postgres` real), Drizzle migrations | Only 54 of the target ~114 tables; no object storage (images are on local disk inside the API process); no Redis; no read replica; no backup/restore drill; no PITR; tables for inventory (11), procurement (7), CRM (6), analytics (4), AI (9), promotions, notifications are absent (see `DATABASE_SCHEMA.md`) |
-| External providers | **None in production** | `SimulatedProvider` for cards (deliberate, labelled `isSimulated`); no gateway, no mailer, no LLM | A real payment provider (decision **D-010**), mail, LLM provider |
+| Layer                | Built?                 | What exists (existing branch)                                                                                                                                                                                                                                 | What is missing                                                                                                                                                                                                                                                                                                      |
+| -------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L1 Clients           | **Partial**            | 2 Next.js 16 apps: guest (10 pages) + management (48 pages). Kitchen display and POS are pages of management-web. No waiter-specific view. No offline mode.                                                                                                   | 58 pages, **0 unit tests**, **0 E2E**; guest payment page; delivery; waiter order-taking screen; multi-language; PWA/offline                                                                                                                                                                                         |
+| L2 API edge          | **Partial–strong**     | Fastify 5, 16 module dirs, 128 documented paths, Zod + TypeBox validation, auth (jose HS256, rotating refresh), `withTenant` role switch, rate limit (global only), error envelope, pino + request id, OpenAPI; **SSE** in-process                            | **Worker process absent** (outbox written, never consumed); no per-endpoint rate limit tuning; idempotency supported on orders/webhooks only; no WebSocket upgrade; `PAYMENT_*` now schema-validated (BUG-02 fixed 2026-12-29); `/health/ready` fixed on real Postgres (BUG-01 fixed 2026-12-29, wire-protocol test) |
+| L3 Domain + platform | **Partial**            | 3 milestones of modules (platform core, catalogue/menu/floor, ordering + kitchen ops + payments) — all in `apps/api/src/modules/*/services/*.ts`, transactionally tested; platform services: permissions, audit (append-only), outbox (write), realtime (SSE) | inventory, procurement, recipes, CRM, marketing, analytics, AI, notifications — **none**; staff scheduling; delivery; promotions; loyalty; platform super-admin                                                                                                                                                      |
+| L4 Data              | **Partial–strong**     | PostgreSQL schema `app`, 54 tables, RLS on 48 (enabled + forced), 9 security-definer functions, 11 append-only tables, roles `app_api` / owner, dual driver (PGlite dev/tests, `postgres` real), Drizzle migrations                                           | Only 54 of the target ~114 tables; no object storage (images are on local disk inside the API process); no Redis; no read replica; no backup/restore drill; no PITR; tables for inventory (11), procurement (7), CRM (6), analytics (4), AI (9), promotions, notifications are absent (see `DATABASE_SCHEMA.md`)     |
+| External providers   | **None in production** | `SimulatedProvider` for cards (deliberate, labelled `isSimulated`); no gateway, no mailer, no LLM                                                                                                                                                             | A real payment provider (decision **D-010**), mail, LLM provider                                                                                                                                                                                                                                                     |
 
 ---
 
@@ -128,7 +127,8 @@ Facts:
   in memory in that process. A second API instance would not see the first one's streams — there is
   no cross-process fan-out today (the outbox exists for that, but has no consumer).
 - **PGlite** (an in-process WASM Postgres) is the default driver. The `postgres` driver exists in
-  `packages/database/src/client.ts` and is used by CI; but `/health/ready` breaks on it (BUG-01).
+  `packages/database/src/client.ts` and is used by CI. `/health/ready` used to break on it
+  (BUG-01, fixed 2026-12-29; regression test `packages/database/test/postgres-ping.test.ts`).
 - **No Redis, no object storage, no worker.** Product images are validated by magic number and
   written under a content-addressed name on the **local filesystem** (`apps/api/src/modules/assets/`,
   up to 5 MB, SHA-256 name); this works for one instance and breaks behind a load balancer without a
@@ -204,18 +204,18 @@ flowchart TB
 The table column is the **schema file** that owns the tables (verified: every one of the 54 tables
 appears exactly once across the 7 schema files listed; `packages/database/src/schema/`).
 
-| Module (API) | Responsibility | Schema file → tables it owns (54 total) |
-| --- | --- | --- |
-| **identity/auth** | sign-in/up, refresh, logout, password reset, account | `identity.ts` → users, user_profiles, sessions, password_reset_tokens |
-| **access/members/roles** | memberships, role bundles, permission map, branch-narrowed role assignment, invitations | `access.ts` → memberships, roles, permissions, role_permissions, user_role_assignments, invitations |
-| **organizations / restaurants / branches** | tenant profile + settings, restaurant (brand), branches | `tenancy.ts` → organizations, organization_settings, restaurants, branches |
-| **floor / branch** | branch settings, operating hours, seating areas, tables, QR codes, assets | `floor.ts` → branch_settings, branch_operating_hours, seating_areas, dining_tables, table_qr_codes, assets |
-| **catalog** | categories, tax rates, products, variants, modifier groups/options, product↔modifier links | `catalog.ts` → categories, tax_rates, products, product_variants, modifier_groups, modifiers, product_modifier_groups |
-| **menus** | menus, sections, menu items, branch product overrides, publish versions, price history | `menus.ts` → menus, menu_categories, menu_items, branch_product_overrides, menu_versions, product_price_history |
-| **orders (guest)** | dining sessions, orders, order items, modifiers, status history, reviews | `ordering.ts` → dining_sessions, orders, order_items, order_item_modifiers, order_status_history, reviews |
-| **operations (staff)** | kitchen stations, tickets, ticket items, order edits, order refunds | `operations.ts` → kitchen_stations, kitchen_tickets, kitchen_ticket_items, order_edits, order_refunds |
-| **payments / POS** | payment methods, bills, bill items, payments, transactions, webhook events, receipts, shifts | `payments.ts` → payment_methods, bills, bill_items, payments, payment_transactions, payment_webhook_events, receipts, pos_shifts |
-| **platform** | audit log, transactional outbox | `platform.ts` → audit_logs, outbox_events |
+| Module (API)                               | Responsibility                                                                               | Schema file → tables it owns (54 total)                                                                                          |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **identity/auth**                          | sign-in/up, refresh, logout, password reset, account                                         | `identity.ts` → users, user_profiles, sessions, password_reset_tokens                                                            |
+| **access/members/roles**                   | memberships, role bundles, permission map, branch-narrowed role assignment, invitations      | `access.ts` → memberships, roles, permissions, role_permissions, user_role_assignments, invitations                              |
+| **organizations / restaurants / branches** | tenant profile + settings, restaurant (brand), branches                                      | `tenancy.ts` → organizations, organization_settings, restaurants, branches                                                       |
+| **floor / branch**                         | branch settings, operating hours, seating areas, tables, QR codes, assets                    | `floor.ts` → branch_settings, branch_operating_hours, seating_areas, dining_tables, table_qr_codes, assets                       |
+| **catalog**                                | categories, tax rates, products, variants, modifier groups/options, product↔modifier links   | `catalog.ts` → categories, tax_rates, products, product_variants, modifier_groups, modifiers, product_modifier_groups            |
+| **menus**                                  | menus, sections, menu items, branch product overrides, publish versions, price history       | `menus.ts` → menus, menu_categories, menu_items, branch_product_overrides, menu_versions, product_price_history                  |
+| **orders (guest)**                         | dining sessions, orders, order items, modifiers, status history, reviews                     | `ordering.ts` → dining_sessions, orders, order_items, order_item_modifiers, order_status_history, reviews                        |
+| **operations (staff)**                     | kitchen stations, tickets, ticket items, order edits, order refunds                          | `operations.ts` → kitchen_stations, kitchen_tickets, kitchen_ticket_items, order_edits, order_refunds                            |
+| **payments / POS**                         | payment methods, bills, bill items, payments, transactions, webhook events, receipts, shifts | `payments.ts` → payment_methods, bills, bill_items, payments, payment_transactions, payment_webhook_events, receipts, pos_shifts |
+| **platform**                               | audit log, transactional outbox                                                              | `platform.ts` → audit_logs, outbox_events                                                                                        |
 
 Notable structural facts (verified in the schema files): **branch scope is carried on
 `user_role_assignments.branch_id`** (null = org-wide) — there is no separate `user_branches` table;
@@ -232,12 +232,12 @@ not a separate ledger table.
 
 ### 3.1 L1 — Clients
 
-| App | Who | What it must do | Today |
-| --- | --- | --- | --- |
-| Guest web | Diner, no account | Scan QR → browse menu → cart → order → track → (target) pay → review | 10 pages, ordering loop complete; no payment, no delivery, no search |
-| Management web | Owner / manager / staff | Onboarding, menu & pricing, floor & QR, team & roles, orders, kitchen display, POS & payments, (target) inventory, procurement, reports, CRM, AI approvals | 48 pages; no reports, inventory, procurement, CRM, AI |
-| Waiter view | Waiter (phone) | Take order at table, call bills, table map | **not built** (only table map inside floor management) |
-| Platform admin | ServeMind operator | Tenant lifecycle, plan entitlement, support access audited | **not built** |
+| App            | Who                     | What it must do                                                                                                                                            | Today                                                                |
+| -------------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Guest web      | Diner, no account       | Scan QR → browse menu → cart → order → track → (target) pay → review                                                                                       | 10 pages, ordering loop complete; no payment, no delivery, no search |
+| Management web | Owner / manager / staff | Onboarding, menu & pricing, floor & QR, team & roles, orders, kitchen display, POS & payments, (target) inventory, procurement, reports, CRM, AI approvals | 48 pages; no reports, inventory, procurement, CRM, AI                |
+| Waiter view    | Waiter (phone)          | Take order at table, call bills, table map                                                                                                                 | **not built** (only table map inside floor management)               |
+| Platform admin | ServeMind operator      | Tenant lifecycle, plan entitlement, support access audited                                                                                                 | **not built**                                                        |
 
 All L1 code: Next.js App Router, server components read from the API (never the DB), tokens kept in
 httpOnly cookies via the API's cookie mode (existing behaviour), every screen has
@@ -253,14 +253,15 @@ loading / empty / error / success states, responsive phone/tablet/desktop, WCAG 
   auth, staff read/write), keyed by IP + token subject, backed by Redis when >1 instance.
 - **Idempotency** — `Idempotency-Key` on every POST that can create money or state (orders, payments,
   refunds, bills); stored response replayed; already done for orders and webhooks.
-- **Realtime** — today SSE (in-process). Target: WebSocket (PRD §14) *or* SSE retained if the
+- **Realtime** — today SSE (in-process). Target: WebSocket (PRD §14) _or_ SSE retained if the
   single-instance constraint is accepted (D-011); either way fan-out must go through the outbox, not
   process memory, before a second API instance is allowed.
 - **Worker** — a second process from the same codebase, consuming `outbox_events`: realtime
   fan-out, notifications (email/SMS), webhook delivery, AI embeddings/forecasts, scheduled jobs
   (shift close reminders, summary rollups). At-least-once; consumers idempotent.
-- **Health** — `/health` (liveness, no dependency), `/health/ready` (DB ping) — must be fixed
-  (BUG-01) before any orchestrator sees it.
+- **Health** — `/health` (liveness, no dependency), `/health/ready` (DB ping). The real-Postgres
+  `ping()` defect (BUG-01) was fixed on 2026-12-29 and is covered by a test; the endpoints are now
+  safe for an orchestrator's readiness probe.
 
 ### 3.3 L3 — Domain modules & platform services
 
@@ -347,42 +348,42 @@ platform, never in the image or repository; staging is the same topology with sy
 
 ## 5. Comparison grid — existing vs target, by layer
 
-| Concern | Existing (2026-12-29) | Target | Delta |
-| --- | --- | --- | --- |
-| Client framework | Next 16 + React 19 + Tailwind 4 | same | — |
-| API framework | Fastify 5 + TypeBox | same | — |
-| Persistence | PGlite (dev/tests) + `postgres` driver | Postgres 16+ managed | driver path has BUG-01; no managed DB exists |
-| Tenancy model | org → restaurant → branch; `organization_id` on all tenant tables | same | — |
-| Isolation | RLS enabled+forced on 48 tables, `app_api` non-owner role, security-definer functions | same + inventory/CMS tables | extend to ~114 tables |
-| Auth: staff | JWT HS256 15 min + rotating opaque refresh, session-bound | same; optionally move to Supabase Auth (D-009) | Supabase Auth is unused today |
-| Auth: guest | signed table token, session per table visit | same | — |
-| Permissions | 51 permissions, 4 system roles, branch-narrowed membership | same, + inventory/analytics/AI permissions | add |
-| Money | `numeric(14,4)` + BigInt scale helper | **BIGINT minor units** + currency | **conflict D-008** |
-| Realtime | SSE, in-process | outbox-driven fan-out; WS or SSE (D-011) | rebuild fan-out |
-| Async | outbox table, no consumer | worker consuming outbox (idempotent) | build |
-| Files | local disk, content-addressed | object storage with signed access | rebuild module |
-| Payments | SimulatedProvider only | real gateway adapter + webhooks + idempotent verification | build (D-010) |
-| Email/notifications | none | templates + provider | build |
-| AI | none | gateway + read-only tools + approval workflow | build |
-| Search | none | Postgres full-text (menus/products); later vector | build |
-| Observability | pino + request id | + metrics, traces, alerting | thin |
-| CI/CD | GitHub Actions: verify + Postgres migration job (sibling) | + deploy pipeline, + E2E | extend |
-| Hosting | none | web + API + worker + managed PG + Redis + object storage | greenfield |
+| Concern             | Existing (2026-12-29)                                                                 | Target                                                    | Delta                                        |
+| ------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------------------- |
+| Client framework    | Next 16 + React 19 + Tailwind 4                                                       | same                                                      | —                                            |
+| API framework       | Fastify 5 + TypeBox                                                                   | same                                                      | —                                            |
+| Persistence         | PGlite (dev/tests) + `postgres` driver                                                | Postgres 16+ managed                                      | driver path has BUG-01; no managed DB exists |
+| Tenancy model       | org → restaurant → branch; `organization_id` on all tenant tables                     | same                                                      | —                                            |
+| Isolation           | RLS enabled+forced on 48 tables, `app_api` non-owner role, security-definer functions | same + inventory/CMS tables                               | extend to ~114 tables                        |
+| Auth: staff         | JWT HS256 15 min + rotating opaque refresh, session-bound                             | same; optionally move to Supabase Auth (D-009)            | Supabase Auth is unused today                |
+| Auth: guest         | signed table token, session per table visit                                           | same                                                      | —                                            |
+| Permissions         | 51 permissions, 4 system roles, branch-narrowed membership                            | same, + inventory/analytics/AI permissions                | add                                          |
+| Money               | `numeric(14,4)` + BigInt scale helper                                                 | **BIGINT minor units** + currency                         | **conflict D-008**                           |
+| Realtime            | SSE, in-process                                                                       | outbox-driven fan-out; WS or SSE (D-011)                  | rebuild fan-out                              |
+| Async               | outbox table, no consumer                                                             | worker consuming outbox (idempotent)                      | build                                        |
+| Files               | local disk, content-addressed                                                         | object storage with signed access                         | rebuild module                               |
+| Payments            | SimulatedProvider only                                                                | real gateway adapter + webhooks + idempotent verification | build (D-010)                                |
+| Email/notifications | none                                                                                  | templates + provider                                      | build                                        |
+| AI                  | none                                                                                  | gateway + read-only tools + approval workflow             | build                                        |
+| Search              | none                                                                                  | Postgres full-text (menus/products); later vector         | build                                        |
+| Observability       | pino + request id                                                                     | + metrics, traces, alerting                               | thin                                         |
+| CI/CD               | GitHub Actions: verify + Postgres migration job (sibling)                             | + deploy pipeline, + E2E                                  | extend                                       |
+| Hosting             | none                                                                                  | web + API + worker + managed PG + Redis + object storage  | greenfield                                   |
 
 ---
 
 ## 6. Architectural decisions taken in this document (details in DECISIONS.md)
 
-| Ref | Decision | Section here |
-| --- | --- | --- |
-| D-005 | "Four-layer architecture" is defined as L1 Clients · L2 API edge · L3 Domain modules & platform services · L4 Data & storage (no source document exists for "Spec Part II") | §1.1, §3 |
-| D-009 | Keep the API's own JWT auth as the system of record for staff identity; do not adopt Supabase Auth (it is unused, paused and 0 rows) | §5 |
-| D-011 | Realtime transport: keep SSE but move fan-out to the outbox before scaling past 1 API instance; WebSocket only if the PRD requirement is enforced | §3.2 |
-| D-012 | Object storage replaces local-disk `assets`; contract unchanged (content-addressed keys) | §3.4 |
-| D-008 | Money representation: BIGINT minor units (brief) vs `numeric(14,4)` (existing) — new tables use BIGINT; migration of existing in M0.5 | §3.4 |
+| Ref   | Decision                                                                                                                                                                    | Section here |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| D-005 | "Four-layer architecture" is defined as L1 Clients · L2 API edge · L3 Domain modules & platform services · L4 Data & storage (no source document exists for "Spec Part II") | §1.1, §3     |
+| D-009 | Keep the API's own JWT auth as the system of record for staff identity; do not adopt Supabase Auth (it is unused, paused and 0 rows)                                        | §5           |
+| D-011 | Realtime transport: keep SSE but move fan-out to the outbox before scaling past 1 API instance; WebSocket only if the PRD requirement is enforced                           | §3.2         |
+| D-012 | Object storage replaces local-disk `assets`; contract unchanged (content-addressed keys)                                                                                    | §3.4         |
+| D-008 | Money representation: BIGINT minor units (brief) vs `numeric(14,4)` (existing) — new tables use BIGINT; migration of existing in M0.5                                       | §3.4         |
 
 ---
 
-*End of SYSTEM_ARCHITECTURE.md. Related: `PROJECT_AUDIT.md` · `GAP_ANALYSIS.md` ·
+_End of SYSTEM_ARCHITECTURE.md. Related: `PROJECT_AUDIT.md` · `GAP_ANALYSIS.md` ·
 `DATABASE_SCHEMA.md` · `SECURITY_PLAN.md` · `FEATURE_STATUS_MATRIX.md` ·
-`DEVELOPMENT_ROADMAP.md` · `DECISIONS.md`.*
+`DEVELOPMENT_ROADMAP.md` · `DECISIONS.md`._
