@@ -7,7 +7,7 @@ import { queryRows } from './query';
 import { loadDatabaseConfig } from './config';
 import { runSeeds } from './seed';
 
-const commands = ['migrate', 'reset', 'seed', 'status', 'ping'] as const;
+const commands = ['migrate', 'reset', 'seed', 'status', 'ping', 'verify'] as const;
 type Command = (typeof commands)[number];
 
 function usage(): never {
@@ -73,6 +73,22 @@ async function main(): Promise<void> {
     if (command === 'ping') {
       await handle.ping();
       console.log('[db] ping ok');
+    }
+
+    // Used by CI's database job: proves the migrations were actually recorded, and that the
+    // server answers a round-trip, before the schema is declared present.
+    if (command === 'verify') {
+      const rows = await queryRows<{ n: number }>(
+        handle.db,
+        sql`select count(*)::int as n from drizzle.__drizzle_migrations`,
+      );
+      const applied = rows[0]?.n ?? 0;
+      if (applied < 1) {
+        console.error('[db] no migrations recorded');
+        process.exit(1);
+      }
+      await handle.ping();
+      console.log(`[db] migrations recorded: ${applied}`);
     }
   } finally {
     await handle.close();

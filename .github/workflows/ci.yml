@@ -101,16 +101,7 @@ jobs:
       - name: Verify schema exists
         run: |
           pnpm --filter @restaurant-os/database exec tsx src/cli.ts status
-          pnpm --filter @restaurant-os/database exec tsx -e "
-            import { createDatabase } from './src/client';
-            import { queryRows } from './src/query';
-            import { sql } from 'drizzle-orm';
-            const db = await createDatabase();
-            const rows = await queryRows(db.db, sql\`select count(*)::int as n from drizzle.__drizzle_migrations\`);
-            await db.close();
-            if ((rows[0]?.n ?? 0) < 1) { console.error('no migrations recorded'); process.exit(1); }
-            console.log('migrations recorded:', rows[0]?.n);
-          "
+          pnpm --filter @restaurant-os/database exec tsx src/cli.ts verify
 
       - name: Reset and rebuild from scratch
         run: pnpm db:reset
